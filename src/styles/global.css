@@ -282,9 +282,9 @@ button {
   display: inline-block;
   white-space: pre;
   transform-origin: 50% 100%;
-  transition: transform 220ms var(--ease) calc(var(--i, 0) * 22ms);
+  transition: transform 240ms var(--ease) calc(var(--i, 0) * 30ms);
 }
 :is(a, button):is(:hover, :focus-visible) .sc-ch,
 [data-scramble]:hover .sc-ch {
-  transform: skewX(-8deg);
+  transform: skewX(-4deg);
 }
