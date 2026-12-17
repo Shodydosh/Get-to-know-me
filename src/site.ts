@@ -1,6 +1,6 @@
 /**
  * Site-wide settings. Empty strings hide the matching link until sh0d provides it.
- * TODO(sh0d): email, instagram and showreel are still missing (see the rebuild plan, "Inputs").
+ * TODO(sh0d): email and showreel are still missing (see the rebuild plan, "Inputs").
  */
 export const SITE = {
   name: 'sh0d',
@@ -9,7 +9,7 @@ export const SITE = {
   role: { en: 'VFX / 3D Artist', vi: 'VFX / 3D Artist' },
   location: { en: 'Hanoi, Vietnam', vi: 'Hà Nội, Việt Nam' },
   email: '',
-  instagram: '', // handle without @
+  instagram: 'shod.fx', // handle without @
   /** Other profiles, carried over from the old site. Shown on About and in the footer. */
   socials: [
     { label: 'LinkedIn', url: 'https://www.linkedin.com/in/tungnguyen252/' },

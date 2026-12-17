@@ -10,11 +10,22 @@ const { credits } = Astro.props;
 <dl class="credits">
   {
     credits.map(({ role, name }) => {
-      const href = handleUrl(name);
+      // "A, @b, @c" → each @handle links on its own, plain names stay text.
+      const parts = name.split(/\s*,\s*/);
       return (
         <div class="row">
           <dt class="mono muted">{role}</dt>
-          <dd>{href ? <a href={href}>{name}</a> : name}</dd>
+          <dd>
+            {parts.map((part, i) => {
+              const href = handleUrl(part);
+              return (
+                <>
+                  {i > 0 && ', '}
+                  {href ? <a href={href}>{part}</a> : part}
+                </>
+              );
+            })}
+          </dd>
         </div>
       );
     })
