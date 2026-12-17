@@ -12,7 +12,7 @@ Reply to sh0d casually and concisely. Vietnamese for chat, English for technical
 ## Fixed decisions (don't re-ask)
 - **Owner / identity:** sh0d, personal VFX / 3D / compositing / motion artist. Not the collective site.
 - **Stack:** Astro (latest) + content collections + TypeScript, plain CSS (or SCSS) — no heavy UI libs. Node 24 (Astro 7 needs ≥ 22.23): `.nvmrc` = 24, Vercel Node 24.x.
-- **Look:** dark cinematic terminal — palette #171717 / #444444 / #DA0037 (crimson accent) / #EDEDED; mono labels with `>>` prompts, `[01]` indexes and inverse crimson tags; hairline grids; ASCII as texture (build-time ASCII portrait, ASCII dissolve in the slider shader, text scramble on hover). Refs: AIBK, TRACE, ASCII Art Archive, Disorder Stable, NOCTRA (Behance). Works stay the hero; the style lock lives in `src/styles/tokens.css`.
+- **Look:** minimal dark dot-matrix: dither / pixelate / pixel-sort, kept clean and quiet. Details, values and what sh0d rejected are in **Design direction** below; read it before any visual change.
 - **Master plan:** the Claude Doc "S_Portfolio rebuild plan" (https://claude.ai/artifact/BSEw6247Ehqhb2UT4sZg3X) holds the phase tasks, pass criteria, the design reference (rogierdeboeve.com: HUD corner labels, loader, fog/grain) and the Works slider spec (cynx.io: infinite WebGL strip, Focus slices / Gallery views). Read it before REBUILD or any Home/slider work; where it is more specific than this skill, follow the doc.
 - **Layout:** Home = loader → Works slider inside the HUD; "Reel" link opens the showreel full-screen; `/works` = typographic index list with category filters + hover preview.
 - **Video — two kinds per work:**
@@ -28,6 +28,39 @@ Reply to sh0d casually and concisely. Vietnamese for chat, English for technical
 - **Git deletes (claude.ai runs only):** git replaces and deletes files during checkout, merge and commit, which needs delete permission in the connected folder. Before the first git write in a session, call `device_request_delete_permission` for `F:\4. CODE\S_Portfolio` once.
 - **Git ownership:** the F: drive records no file owners, so git refuses the repo ("dubious ownership") until `git config --global --add safe.directory "F:/4. CODE/S_Portfolio"` has been run. If it hasn't, ask sh0d to run it once (it changes his global git config); don't work around it with `-c safe.directory` for commits.
 - **Line endings:** the repo is a Windows clone (CRLF, `core.autocrlf=true`). From native Windows git (Claude Code on the PC) `git status` is clean. Only from a Linux/WSL shell (claude.ai device tools) does every file show as modified: there, run git as `git -c core.autocrlf=true -c core.fileMode=false …`. Phase 1 adds a `.gitattributes` (`* text=auto eol=lf`, binaries `-text`) and renormalizes in its own commit if anything changes. Never commit a diff that only changes line endings or file modes.
+
+## Design direction (decided with sh0d, Dec 2026)
+sh0d's taste, learned from many rounds of feedback: **minimal and subtle, the work is the hero.** Effects are texture, never the subject. When in doubt, do less; his most repeated notes were "minimal hơn", "quá loạn", "glitch mạnh quá", "quá sáng".
+
+**Palette, 60 / 30 / 10** (ref: a dot-matrix landscape on Pinterest; tokens in `src/styles/tokens.css`):
+- 60 ground: `--bg #0c0c0c`, `--raised #151515`
+- 30 type and lines: `--text #f8f8f8`, `--muted #a3a3a3`, `--faint #6e6e6e`, `--line #333333`, `--line-strong #4a4a4a`
+- 10 accent: `--accent #ff1e00` (5.1 : 1 on the ground), only on small marks: the hollow square `.mark`, the "rec" dot, the current nav item, a few dots at a breaking edge. Never large fills.
+- Shader constants match: BG 0.047, MID #888, HI #F8F8F8, ACCENT (1, 0.118, 0).
+- Old palette (#171717 / #DA0037 crimson) and the ASCII glyph look are retired; don't bring them back.
+
+**Type:** Inter Tight (sans, 300–700) for titles and body; JetBrains Mono (400–500) for small uppercase labels, counters, logs. Normal styles only (no italic files): "italic" on hover is a per-letter `skewX`.
+
+**Texture system:** dither, pixelate and pixel-sort, built from square dots on a grid.
+- Build time: `src/lib/dither.ts` `ditherPng()` (Bayer, #F8F8F8 / #888, transparent shadows) for `/dither/<slug>.png` and the About band.
+- Background: `DotField.astro`, 2 px dots on an 8 px grid, alpha ≤ 0.22, ~8 fps, starts on idle, pauses when hidden.
+- Closed slider slices: a fine dim 1 px dot grid with a hint of the image's colour, slow drift.
+- Breakdown on motion or under the hover lens: pixel blocks first, then a few dots. Capped (amount ≤ 0.75, depth ≤ 0.55), dots at ~55 % brightness over a darkened copy of the image, pixel-sort on ~5 % of rows. Never a full-card dot takeover or a bright patch.
+
+**Motion rules:**
+- Smooth and calm: crossfades and small drifts (≤ 14 px), ease-out, 250–600 ms. No scan lines, no flashing, no hard wipes, no blur.
+- Slider: infinite WebGL strip, curved like a concave screen (taller toward the edges, bend 0.2, 0.1 on phones); soft edge warp on every card; smooth crossfade between slice and open card. The horizontal title + info line follow how far the centred card has opened while the vertical slice tag fades.
+- Hover lens on the open card: small (radius ≤ ~90 px), gentle, dim.
+- Text scramble (`src/scripts/scramble.ts`): a 1–3 glyph run of `_-/:.` sweeping left to right in ~300 ms, plus a per-letter skew of -4° staggered 30 ms, both on hover and back on leave.
+- Page change: cross-document view transition, soft overlapping crossfade (old fades and drifts up 10 px, new fades in from 14 px below); the HUD holds still; work titles morph between pages.
+- Everything respects `prefers-reduced-motion`.
+
+**Pages:**
+- Home: the slider inside the HUD; caption bottom left, counter and Focus / Gallery bottom right. A poster layout was tried on Home and rejected; keep Home as is.
+- About: Swiss-poster layout (ref: SFB concert poster): heavy uppercase "SH0D" + real name row, one wide dithered portrait band (photo on hover), small-type "Label:" / value columns.
+- Showcase: scattered system-log index (ref: UNVEIL) with decorative mono fragments, then a 2-column tile grid; greyscale covers, colour and clip on hover.
+
+**Budgets:** Lighthouse 100 / 100 / 100 (perf / a11y / SEO, devtools throttling) on every changed page, EN and VI; CLS 0; slider steady at display refresh while scrolling, ~30 fps render at rest; no horizontal overflow at 375 px; tap targets ≥ 24 px.
 
 ## Content model (the core of "easy to add works")
 One folder per work:
@@ -70,7 +103,7 @@ Images go through `astro:assets` (auto WebP/AVIF, responsive sizes). Never commi
 2. **Architect / Builder** — Astro setup, routing, i18n, content collections, the 12 components in the plan's Phase 3 (Hud, LangToggle, Loader, WorksSlider, WorksIndex, WorkClip, ReelPlayer, LiteYouTube, Filter, BeforeAfter, Credits, Footer), project page layout, Vercel config.
 3. **Designer** — dark cinematic system: tokens (colors, type scale, spacing), layout, hover/transition motion, responsive grid, accessible contrast. Checks screenshots of every changed page.
 4. **Content agent** — turns sh0d's chat message into a work folder: slug, frontmatter, EN + VI copy (short, artist voice, no fluff), copies/compresses stills from the local folder he names, encodes sh0d's clip with ffmpeg (trim to ≤ 10 s, strip audio with `-an`, MP4 + WebM, ≤ 3 MB; ask for it if missing), treats the YouTube link as the artist's original MV, fetches YouTube title/thumbnail via oEmbed if cover is missing.
-5. **QA** — `npm run build` must pass; schema validation; EN/VI parity (every work + page has both); broken links/images; YouTube IDs valid; Lighthouse-style checks (perf, a11y, SEO meta, OG image per work); mobile at 375px; screenshots of home, grid, one project, VI version.
+5. **QA** — runs the checks inline after every change; before any merge to `main` it also runs the **`portfolio-qa` subagent** (`.claude/agents/portfolio-qa.md`) for an independent review with a clean context, and fixes what it reports. `npm run build` must pass; schema validation; EN/VI parity (every work + page has both); broken links/images; YouTube IDs valid; Lighthouse-style checks (perf, a11y, SEO meta, OG image per work); mobile at 375px; screenshots of home, grid, one project, VI version.
 6. **Ship** — conventional commit, push to `main` on sh0d's local repo, confirm Vercel deploy URL / status, report.
 
 ## Design playbook (bundled references)
@@ -112,7 +145,7 @@ Distilled from the skills in AI LABS' "Claude Design Skills" video. All are MIT;
 2. Architect: scaffold Astro in place, i18n, content collections, components. Remove CRA, EmailJS, old dev content ("Self-taught developer", Frontend/Backend skills, ReactJS services, PTIT timeline).
 3. Designer: build the dark cinematic system and all sections.
 4. Content: seed works sh0d names (start with FREECHILD). Ask for missing items in one message.
-5. QA → fix loop until green.
+5. QA → fix loop until green, then the `portfolio-qa` subagent's full review.
 6. Ship: merge to `main`, push, verify Vercel. Report the live URL + what to send next.
 
 ### B. ADD WORK (daily use)

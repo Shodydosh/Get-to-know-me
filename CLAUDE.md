@@ -6,6 +6,7 @@ sh0d's personal VFX / 3D portfolio. It's being rebuilt from the old Create React
 - **Team:** `docs/agents/portfolio-team/SKILL.md` holds a 6-agent team (Lead, Architect, Designer, Content, QA, Ship) with modes REBUILD / ADD WORK / IMPROVE / SHIP. Design and QA references are in `references/`.
   - **Install (one-time):** copy the folder to `.claude/skills/portfolio-team/` so Claude Code loads it as a skill, e.g. `xcopy /E /I "docs\agents\portfolio-team" ".claude\skills\portfolio-team"` (PowerShell: `Copy-Item docs/agents/portfolio-team .claude/skills/ -Recurse`). After that, edit the copy in `docs/agents/` and re-copy.
   - The same skill also exists on sh0d's claude.ai account. If the two differ, the newer one wins; ask sh0d.
+- **QA agent:** `.claude/agents/portfolio-qa.md` is a read-only pre-merge reviewer (build, content, EN/VI parity, links, Lighthouse, 375 px, design direction). Run it before merging any branch into `main`; it reports, the team fixes.
 - **Plan:** `docs/REBUILD_PLAN.md` has the phases, specs and pass criteria. The live version is the Claude Doc https://claude.ai/artifact/BSEw6247Ehqhb2UT4sZg3X, and the doc wins if they differ.
 
 ## Rules
