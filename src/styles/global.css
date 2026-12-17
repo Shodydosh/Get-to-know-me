@@ -205,6 +205,14 @@ button {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
+/* Hollow crimson square marking the current thing (ref: dot-matrix posters). */
+.mark {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--accent);
+  flex: none;
+}
 /* Slashed rule //////// as a section break. */
 .slash-rule {
   height: 10px;

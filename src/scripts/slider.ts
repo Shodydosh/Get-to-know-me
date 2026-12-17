@@ -32,15 +32,16 @@ const fragment = /* glsl */ `
   uniform float uVideoMix;
   uniform float uTime;
   uniform float uVelocity;
-  uniform sampler2D tGlyphs; // glyph atlas: GLYPH_COUNT cells in one row (density ramp, then edges)
-  uniform float uCell;       // ASCII cell size, px
+  uniform float uCell;       // dot-matrix pitch, px (pixel blocks are 2 x 2 dots)
   uniform vec2 uMouse;       // pointer on this card, px from its bottom-left
-  uniform float uHover;      // 0..1, ASCII lens strength under the pointer
+  uniform float uHover;      // 0..1, dither lens strength under the pointer
   varying vec2 vUv;
 
-  uniform float uGlyphs;  // cells in the atlas
-  uniform float uDensity; // the first uDensity cells go light → dense coverage; then | \ - / for edges
-  const vec3 CRIMSON = vec3(0.855, 0.0, 0.216);
+  // The palette, 60 / 30 / 10: charcoal ground, grey + white marks, crimson accent.
+  const vec3 C_BG = vec3(0.090);   // #171717
+  const vec3 C_MID = vec3(0.267);  // #444444
+  const vec3 C_HI = vec3(0.929);   // #EDEDED
+  const vec3 CRIMSON = vec3(0.855, 0.0, 0.216); // #DA0037
 
   vec2 coverUv(vec2 uv, vec2 plane, vec2 image) {
     vec2 ratio = vec2(
@@ -74,160 +75,86 @@ const fragment = /* glsl */ `
   float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 
+  vec3 sampleSrc(vec2 uv) {
+    vec3 c = texture2D(tMap, coverUv(uv, uPlane, uImage)).rgb;
+    if (uVideoMix > 0.001) c = mix(c, texture2D(tVideo, coverUv(uv, uPlane, uVideo)).rgb, uVideoMix);
+    return c;
+  }
+  float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
   void main() {
     float slice = 1.0 - uActive;
-    vec2 uv = vUv;
-    // Slow flow-map distortion on slices, plus a touch of shear while the strip moves.
-    float n = noise(vec2(uv.x * 3.0, uv.y * 4.0 + uTime * 0.12));
-    float n2 = noise(vec2(uv.y * 5.0 - uTime * 0.08, uv.x * 2.0));
-    uv += slice * 0.045 * vec2(n - 0.5, n2 - 0.5);
-
-    vec3 color = texture2D(tMap, coverUv(uv, uPlane, uImage)).rgb;
-    if (uVideoMix > 0.001) {
-      vec3 v = texture2D(tVideo, coverUv(uv, uPlane, uVideo)).rgb;
-      color = mix(color, v, uVideoMix);
-    }
-
-    float grey = dot(color, vec3(0.299, 0.587, 0.114));
-    color = mix(color, vec3(grey), slice * 0.55);
-    color *= mix(1.0, 0.32, slice);
-
-    // ASCII layer (refs: TRACE, ASCII Art Archive, AIBK; dissolve after the noise-threshold
-    // technique, fronts from domain-warped fBm). One field, "depth", says how far a cell is
-    // inside the ASCII: 0 = clean image, 1 = dense glyphs on charcoal. Across the soft band
-    // between, cells switch on by an ordered-dither threshold and use lighter glyphs, with the
-    // image still showing behind them, so the border feathers while every glyph stays crisp.
     vec2 px = vUv * uPlane;
-    // One quiet grid (ref: TRACE): 8 px glyphs, with a sparse, fixed scatter of 16 px ones
-    // on the active work for scale contrast. Nothing re-rolls over time.
-    float cs = uCell * 2.0;
-    if (slice > 0.5 || hash(floor(px / cs) + 4.1) > 0.1) cs = uCell;
-    vec2 cell = floor(px / cs);
-    vec2 cellUv = (cell + 0.5) * cs / uPlane;
-    vec2 cid = cell + cs * 13.7; // hash key, distinct across sizes
     vec2 aspect = vec2(uPlane.x / uPlane.y, 1.0);
-    float wf = warped(cellUv * aspect * 2.4, uTime);
+    vec3 color = sampleSrc(vUv);
 
-    // Moving: leading edge first, along the warped front.
+    // One field, "z", says how far a block has broken down (refs: dot-matrix posters, 1-bit
+    // dithered renders): 0 = the clean image, then pixel blocks, then a dithered dot matrix
+    // on charcoal. Fronts come from domain-warped fBm, evaluated per block so they stay square.
+    float B = uCell * 2.0;
+    vec2 blk = floor(px / B);
+    vec2 blkUv = (blk + 0.5) * B / uPlane;
+    float wf = warped(blkUv * aspect * 2.4, uTime);
+
+    // Moving: the leading edge breaks first, along the warped front. Slices stay broken down.
     float amount = slice * 1.4 + abs(uVelocity) * 3.2;
-    float lead = uVelocity >= 0.0 ? cellUv.x : 1.0 - cellUv.x;
-    float thr = 0.1 + 0.6 * wf + 0.3 * lead;
-    float depth = (amount - thr) / 0.28;
-
-    // Pointer: an ink-drop lens; its radius breathes with the warp.
+    float lead = uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x;
+    float depth = (amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28;
+    // Pointer: a lens whose radius breathes with the warp.
     if (uHover > 0.01) {
-      float r = 150.0 * uHover * (0.75 + 0.45 * warped(cellUv * aspect * 5.5 + 3.0, uTime * 0.9));
-      float ld = length((cell + 0.5) * cs - uMouse);
+      float r = 150.0 * uHover * (0.75 + 0.45 * warped(blkUv * aspect * 5.5 + 3.0, uTime * 0.9));
+      float ld = length((blk + 0.5) * B - uMouse);
       depth = max(depth, (r - ld) / (r * 0.55));
     }
-
     float z = clamp(depth, 0.0, 1.0);
-    float on = step(bayer4(cid) * 0.92 + 0.04, z) * step(0.001, z);
 
-
-    if (on > 0.5) {
-      vec2 o = cs / uPlane;
-      vec3 src = texture2D(tMap, coverUv(cellUv, uPlane, uImage)).rgb;
-      vec3 srcR = texture2D(tMap, coverUv(cellUv + vec2(o.x, 0.0), uPlane, uImage)).rgb;
-      vec3 srcU = texture2D(tMap, coverUv(cellUv + vec2(0.0, o.y), uPlane, uImage)).rgb;
-      if (uVideoMix > 0.001) {
-        src = mix(src, texture2D(tVideo, coverUv(cellUv, uPlane, uVideo)).rgb, uVideoMix);
-        srcR = mix(srcR, texture2D(tVideo, coverUv(cellUv + vec2(o.x, 0.0), uPlane, uVideo)).rgb, uVideoMix);
-        srcU = mix(srcU, texture2D(tVideo, coverUv(cellUv + vec2(0.0, o.y), uPlane, uVideo)).rgb, uVideoMix);
+    // 1. Pixelate: blocks switch on by ordered dither across the outer band.
+    if (z > 0.001 && bayer4(blk) * 0.3 < z) {
+      color = sampleSrc(blkUv);
+      // Pixel sort while the strip moves: some 2 px rows smear into sorted streaks that trail
+      // the motion, only across bright spans and only inside the broken-down band.
+      float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0);
+      float row = floor(px.y / 2.0);
+      if (sp > 0.05 && z < 0.75 && hash(vec2(row, 9.1)) < 0.28 * sp) {
+        float L = 40.0 + 180.0 * hash(vec2(row, 3.3)) * sp;
+        float dir = uVelocity >= 0.0 ? -1.0 : 1.0;
+        float off = hash(vec2(row, 5.7)) * L;
+        float x = px.x * dir + off;
+        float f = fract(x / L);
+        float xs = (floor(x / L) * L - off + L * f * f * f) * dir;
+        vec3 sc = sampleSrc(vec2(xs, (row + 0.5) * 2.0) / uPlane);
+        if (luma(sc) > 0.12) color = mix(sc, vec3(luma(sc)), 0.5) * (0.75 + 0.35 * f);
       }
-      vec3 W = vec3(0.299, 0.587, 0.114);
-      float lum = dot(src, W);
-      // Lighter glyphs toward the border, full density inside.
-      float dens = clamp(lum * (1.15 + 0.6 * uActive), 0.0, 0.999) * mix(0.45, 1.0, smoothstep(0.0, 0.8, z));
-      // Pick around the matching coverage, jittered per cell, so equal tones still vary.
-      float jit = (hash(cid * 0.73 + 11.0) - 0.5) * 2.0;
-      float idx = floor(dens * uDensity + jit);
-      idx = clamp(idx, mix(1.0, uDensity * 0.12, z) * uActive + (1.0 - uActive), uDensity - 1.0);
-      if (dens < 0.02 && uActive < 0.5) idx = 0.0;
+    }
 
-      // Strong edges inside the ASCII get a line glyph along the edge (| \ - /).
-      vec2 grad = vec2(dot(srcR, W) - lum, dot(srcU, W) - lum);
-      if (z > 0.6 && length(grad) > 0.07 && lum > 0.08) {
-        float ang = mod(atan(grad.y, grad.x) + 0.3927, 3.14159265);
-        idx = uDensity + floor(ang / 0.7854);
-      }
+    // 2. Dot matrix: square dots on a fixed grid, tone by ordered dither, palette colours only.
+    vec2 dc = floor(px / uCell);
+    float dz = (z - 0.3) / 0.45;
+    if (dz > 0.0 && bayer4(dc + 2.0) * 0.94 + 0.03 < dz) {
+      vec2 dUv = (dc + 0.5) * uCell / uPlane;
+      // Slices drift slowly, like a flow map.
+      dUv += slice * 0.03 * vec2(noise(vec2(dUv.x * 3.0, dUv.y * 4.0 + uTime * 0.12)) - 0.5,
+                                 noise(vec2(dUv.y * 5.0 - uTime * 0.08, dUv.x * 2.0)) - 0.5);
+      float l = luma(sampleSrc(dUv)) * mix(1.7, 1.5, slice);
+      float on = step(bayer4(dc) * 0.92 + 0.06, l) * step(0.12, l); // shadows stay clean black
+      vec2 g = fract(px / uCell) * uCell;
+      float inDot = step(g.x, uCell - 2.0) * step(g.y, uCell - 2.0);
 
-      // Border cells decode, each at its own pace.
-      float band = 1.0 - smoothstep(0.25, 0.7, z);
-      float tick = floor(uTime * (4.0 + 5.0 * hash(cid + 0.5)));
-      if (band > 0.05 && hash(cid + tick * 0.13) < band * 0.4) idx = 1.0 + floor(hash(cid * 1.31 + tick) * (uDensity - 1.0));
-
-      vec2 g = fract(px / cs);
-      float mask = texture2D(tGlyphs, vec2((idx + g.x) / uGlyphs, 1.0 - g.y)).r;
-
-      // Slices: one slow, soft pulse runs down each column, speeds a little apart.
-      float spd = 0.05 + 0.07 * hash(vec2(cell.x, 3.1));
-      float pulse = smoothstep(0.7, 1.0, fract(cellUv.y * 1.2 + uTime * spd + hash(vec2(cell.x, 7.7)))) * slice;
-      // Monochrome ink: near-white on the active work, dim grey on slices (a hint of the image).
-      vec3 ink = mix(mix(vec3(lum), src, 0.35) * 1.3 + 0.05, vec3(0.93) * (0.7 + 0.45 * lum), uActive);
-      ink *= (1.0 + pulse * 0.6) * mix(1.0, 0.7, slice);
-      // Crimson stays rare: about 1 in 50 decoding cells.
-      float red = band * uActive * step(hash(cid + tick * 0.37), 0.02);
-      ink = mix(ink, CRIMSON * 1.2, clamp(red, 0.0, 1.0));
-      // Behind the glyphs: the image near the border, charcoal deeper in.
-      vec3 bg = mix(color, vec3(0.09), smoothstep(0.35, 0.95, z)) * uActive;
-      color = mix(bg, ink, mask);
+      vec3 ink = l > 0.55 ? C_HI : C_MID;
+      // Slices: one slow pulse lifts each column to white, and drifting crimson patches
+      // (the 10 %) hold a few areas, like the accent fields in the reference.
+      float pulse = smoothstep(0.82, 1.0, fract(dUv.y * 1.2 + uTime * (0.05 + 0.07 * hash(vec2(blk.x, 3.1))) + hash(vec2(blk.x, 7.7))));
+      ink = mix(ink, C_HI, pulse * slice);
+      float acc = slice * step(0.64, warped(dUv * aspect * 1.3 + 9.0, uTime * 0.35));
+      // Active work: crimson only on a few dots at the breaking edge.
+      acc = max(acc, uActive * step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
+      ink = mix(ink, CRIMSON, acc);
+      color = mix(C_BG, ink, on * inDot);
     }
 
     gl_FragColor = vec4(color, 1.0);
   }
 `;
-
-// Candidate glyphs for the tone ramp (about 70, after Paul Bourke's ramp); the atlas measures
-// each one in the site's mono font and sorts them by ink coverage, so the ramp is right for
-// whatever font actually loads. Edge glyphs go after the ramp.
-const RAMP = ` .'\`^",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$`;
-const EDGES = '|\\-/';
-const RAMP_COUNT = [...RAMP].length;
-const GLYPH_COUNT = RAMP_COUNT + EDGES.length;
-
-/** Glyph atlas: one row of 32 px cells, the ramp sorted light → dense, then the edges. */
-function glyphAtlas(): HTMLCanvasElement {
-  const size = 32;
-  const family = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace';
-  const font = `500 ${size * 0.82}px ${family}`;
-
-  // Measure coverage on a scratch canvas.
-  const m = document.createElement('canvas');
-  m.width = size;
-  m.height = size;
-  const mc = m.getContext('2d', { willReadFrequently: true })!;
-  mc.font = font;
-  mc.textAlign = 'center';
-  mc.textBaseline = 'middle';
-  const coverage = (ch: string) => {
-    mc.fillStyle = '#000';
-    mc.fillRect(0, 0, size, size);
-    mc.fillStyle = '#fff';
-    mc.fillText(ch, size / 2, size / 2 + 1);
-    const d = mc.getImageData(0, 0, size, size).data;
-    let sum = 0;
-    for (let i = 0; i < d.length; i += 4) sum += d[i]!;
-    return sum;
-  };
-  const ramp = [...new Set(RAMP)].map((ch) => ({ ch, c: coverage(ch) })).sort((a, b) => a.c - b.c).map((g) => g.ch);
-  while (ramp.length < RAMP_COUNT) ramp.push(ramp[ramp.length - 1]!); // keep the count fixed
-  const glyphs = [...ramp, ...EDGES];
-
-  const c = document.createElement('canvas');
-  c.width = size * GLYPH_COUNT;
-  c.height = size;
-  // Software canvas: uploading a GPU-backed canvas to WebGL forces a slow readback.
-  const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = font;
-  glyphs.forEach((ch, i) => ctx.fillText(ch, i * size + size / 2, size / 2 + 1));
-  return c;
-}
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -276,7 +203,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 // rate sane on phones (the clip is 1280 px wide anyway).
   const renderer = new Renderer({ dpr: Math.min(devicePixelRatio, 1.5), alpha: true, premultipliedAlpha: true, antialias: false });
   const gl = renderer.gl;
-  // Transparent: the page's ASCII background shows between the cards.
+  // Transparent: the page background shows between the cards.
   gl.clearColor(0, 0, 0, 0);
   stage.prepend(gl.canvas);
 
@@ -365,12 +292,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       uVideoMix: { value: 0 },
       uTime: { value: 0 },
       uVelocity: { value: 0 },
-      // Filled in on the first idle frame (drawing glyphs is not free on slow phones).
-      tGlyphs: { value: new Texture(gl, { generateMipmaps: false }) },
-      uCell: { value: 8 },
+      uCell: { value: 5 },
       uMouse: { value: [0, 0] },
-      uGlyphs: { value: GLYPH_COUNT },
-      uDensity: { value: RAMP_COUNT },
       uHover: { value: 0 },
     },
   });
@@ -407,9 +330,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   let current = 0; // position, in cards
   let target = 0;
   let speed = 0; // cards per frame (spring state)
-  let shaderVel = 0; // smoothed speed for the ASCII / smear effect
+  let shaderVel = 0; // smoothed speed for the dither / pixel-sort effect
   let dragVel = 0; // cards per frame while dragging, for the throw on release
-  let hover = 0; // ASCII lens under the pointer on the active card
+  let hover = 0; // dither lens under the pointer on the active card
   let hoverTarget = 0;
   const mouse: [number, number] = [0, 0];
   let lastInput = 0;
@@ -670,7 +593,6 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   // ---------------- loop ----------------
   let last = performance.now();
-  uploads.push(() => (u.tGlyphs!.value.image = glyphAtlas()));
 
   const frame = (now: number) => {
     if (!running) return;

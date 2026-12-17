@@ -5,7 +5,7 @@ import { localePath, t, type Lang } from '../i18n/t';
 import { CATEGORIES } from '../content.config';
 import type { Work } from '../lib/works';
 import { workTransitionName } from '../lib/slider';
-import { ASCII_COVER } from '../pages/ascii/[slug].svg';
+import { DITHER_COVER } from '../pages/dither/[slug].png';
 
 interface Props {
   lang: Lang;
@@ -45,8 +45,8 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     }
   </ol>
 
-  <!-- Covers behind the list on hover / focus: the ASCII version flashes in first, then the
-       real cover resolves through it (refs: TRACE, ASCII Art Archive). Decorative. -->
+  <!-- Covers behind the list on hover / focus: the dot-matrix dither flashes in first, then
+       the real cover resolves through it. Decorative. -->
   <div class="backdrop" aria-hidden="true">
     {
       works.map((w, i) => (
@@ -61,11 +61,11 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
             decoding="async"
           />
           <img
-            class="cover-ascii"
-            src={`/ascii/${w.slug}.svg`}
+            class="cover-dither"
+            src={`/dither/${w.slug}.png`}
             alt=""
-            width={ASCII_COVER.cols * 6}
-            height={ASCII_COVER.rows * 12}
+            width={DITHER_COVER.cols * DITHER_COVER.pitch}
+            height={DITHER_COVER.rows * DITHER_COVER.pitch}
             loading="lazy"
             decoding="async"
           />
@@ -207,7 +207,7 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     height: 100%;
     object-fit: cover;
   }
-  /* Photo: hidden at once on leave, resolves in after the ASCII flash on enter. */
+  /* Photo: hidden at once on leave, resolves in after the dither flash on enter. */
   .cover :global(.cover-photo) {
     opacity: 0;
   }
@@ -215,23 +215,23 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     opacity: 0.42;
     transition: opacity 700ms var(--ease) 250ms;
   }
-  .cover-ascii {
-    opacity: 0.08;
+  .cover-dither {
+    opacity: 0.1;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .cover.is-on .cover-ascii {
-      animation: ascii-flash 1100ms var(--ease) both;
+    .cover.is-on .cover-dither {
+      animation: dither-flash 1100ms var(--ease) both;
     }
   }
-  @keyframes ascii-flash {
+  @keyframes dither-flash {
     0% {
       opacity: 0;
     }
     18% {
-      opacity: 0.38;
+      opacity: 0.5;
     }
     100% {
-      opacity: 0.08;
+      opacity: 0.1;
     }
   }
   .backdrop .vignette,

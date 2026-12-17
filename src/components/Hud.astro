@@ -99,24 +99,24 @@ const isAbout = enPath.startsWith('/about');
     padding-block: var(--s-2);
     margin-block: calc(var(--s-2) * -1);
   }
-  /* Current page reads as a terminal selection: [WORK]. */
+  /* Current page: a hollow crimson square under the label (ref: dot-matrix posters). */
+  .hud-nav > a {
+    position: relative;
+  }
   .hud-nav > a[aria-current='page'] {
     color: var(--text);
   }
-  .hud-nav > a::before,
   .hud-nav > a::after {
-    color: var(--accent);
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -2px;
+    width: 7px;
+    height: 7px;
+    margin-left: -3.5px;
+    border: 1px solid var(--accent);
     opacity: 0;
   }
-  .hud-nav > a::before {
-    content: '[';
-    margin-right: 0.15em;
-  }
-  .hud-nav > a::after {
-    content: ']';
-    margin-left: 0.15em;
-  }
-  .hud-nav > a[aria-current='page']::before,
   .hud-nav > a[aria-current='page']::after {
     opacity: 1;
   }
@@ -149,12 +149,11 @@ const isAbout = enPath.startsWith('/about');
     align-items: center;
     gap: var(--s-2);
   }
-  /* Crimson "recording" dot. */
+  /* Crimson "recording" pixel. */
   .dot {
     width: 6px;
     height: 6px;
     background: var(--accent);
-    border-radius: 50%;
   }
   @media (prefers-reduced-motion: no-preference) {
     .dot {

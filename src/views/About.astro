@@ -6,7 +6,6 @@ import Base from '../layouts/Base.astro';
 import { t, type Lang } from '../i18n/t';
 import { SITE, profiles } from '../site';
 import portrait from '../assets/portrait.png';
-import { asciiFromImage, asciiSvg } from '../lib/ascii';
 
 interface Props {
   lang: Lang;
@@ -15,17 +14,8 @@ const { lang } = Astro.props;
 const hasCv = existsSync(join(process.cwd(), 'public', 'cv.pdf'));
 const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
 const links = profiles();
-// Face crop of the 900 × 900 portrait, 4 : 5. The photo below is scaled to the same crop,
-// so the ASCII and the photo line up when they crossfade.
-const COLS = 72;
-const ROWS = 45;
-const ascii = await asciiFromImage('src/assets/portrait.png', {
-  cols: COLS,
-  rows: ROWS,
-  region: { left: 170, top: 70, width: 560, height: 700 },
-  gamma: 0.8,
-});
-const asciiSrc = asciiSvg(ascii);
+// Face crop of the 900 × 900 portrait, 4 : 5 (see /dither/about-portrait.png). The photo
+// below is scaled to the same crop, so the dither and the photo line up when they crossfade.
 const site = Astro.site ?? new URL(Astro.url.origin);
 
 const jsonLd = {
@@ -55,7 +45,7 @@ const jsonLd = {
 
     <div class="about-intro">
       <figure class="portrait reveal">
-        <img class="ascii" src={asciiSrc} alt="" aria-hidden="true" width="432" height="540" decoding="async" />
+        <img class="dither" src="/dither/about-portrait.png" alt="" aria-hidden="true" width="1040" height="1300" decoding="async" />
         <Image
           src={portrait}
           alt={t(lang, 'about.portraitAlt')}
@@ -138,7 +128,7 @@ const jsonLd = {
       gap: var(--s-9);
     }
   }
-  /* ASCII by default (refs: TRACE, ASCII Art Archive); the photo resolves on hover,
+  /* Dot-matrix dither by default; the photo resolves on hover,
      or as the figure scrolls to the middle of the screen on touch devices. */
   .portrait {
     position: relative;
@@ -148,21 +138,21 @@ const jsonLd = {
     background: var(--bg);
     max-width: 520px;
   }
-  .portrait .ascii {
+  .portrait .dither {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     transition: opacity var(--t-slow) var(--ease);
   }
-  .portrait :global(img:not(.ascii)) {
+  .portrait :global(img:not(.dither)) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: 50% 50%;
-    /* 720 px of the 900 px photo show in the box; the ASCII crop is 560 px wide */
+    /* 720 px of the 900 px photo show in the box; the dither crop is 560 px wide */
     transform: scale(1.2857);
     transform-origin: 50% 46.7%;
     filter: grayscale(1) contrast(1.05);
@@ -170,16 +160,16 @@ const jsonLd = {
     transition: opacity var(--t-slow) var(--ease);
   }
   @media (hover: hover) {
-    .portrait:hover :global(img:not(.ascii)) {
+    .portrait:hover :global(img:not(.dither)) {
       opacity: 1;
     }
-    .portrait:hover .ascii {
+    .portrait:hover .dither {
       opacity: 0;
     }
   }
   @media (hover: none) and (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
-      .portrait :global(img:not(.ascii)) {
+      .portrait :global(img:not(.dither)) {
         animation: photo-in linear both;
         animation-timeline: view();
         animation-range: contain 30% contain 70%;
