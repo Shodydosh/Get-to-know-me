@@ -1,0 +1,39 @@
+---
+import { handleUrl } from '../lib/works';
+
+interface Props {
+  credits: { role: string; name: string }[];
+}
+const { credits } = Astro.props;
+---
+
+<dl class="credits">
+  {
+    credits.map(({ role, name }) => {
+      const href = handleUrl(name);
+      return (
+        <div class="row">
+          <dt class="mono muted">{role}</dt>
+          <dd>{href ? <a href={href}>{name}</a> : name}</dd>
+        </div>
+      );
+    })
+  }
+</dl>
+
+<style>
+  .credits {
+    display: grid;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1fr) 2fr;
+    gap: var(--s-4);
+    padding-block: var(--s-3);
+    border-top: 1px solid var(--line);
+    align-items: baseline;
+  }
+  .row:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+</style>

@@ -1,0 +1,82 @@
+---
+import { Font } from 'astro:assets';
+import '../styles/global.css';
+import Hud from '../components/Hud.astro';
+import Footer from '../components/Footer.astro';
+import ReelPlayer from '../components/ReelPlayer.astro';
+import { t, localePath, type Lang } from '../i18n/t';
+import { SITE } from '../site';
+
+interface Props {
+  lang: Lang;
+  title?: string;
+  description?: string;
+  /** EN path of this page ("/works/freechild/"), used for hreflang and the language toggle. */
+  path: string;
+  ogImage?: string;
+  noindex?: boolean;
+  /** Home: HUD owns all four corners and there is no footer. */
+  home?: boolean;
+  jsonLd?: Record<string, unknown>;
+}
+
+const { lang, title, description = t(lang, 'meta.description'), path, ogImage, noindex = false, home = false, jsonLd } =
+  Astro.props;
+
+const site = Astro.site ?? new URL(Astro.url.origin);
+const fullTitle = title ? `${title} — ${SITE.name}` : `${SITE.name} — ${SITE.role[lang]}`;
+const canonical = new URL(localePath(lang, path), site).href;
+const alternates = {
+  en: new URL(localePath('en', path), site).href,
+  vi: new URL(localePath('vi', path), site).href,
+};
+const og = new URL(ogImage ?? '/og-default.jpg', site).href;
+---
+
+<!doctype html>
+<html lang={lang} data-page={home ? 'home' : 'inner'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
+    {
+      !noindex && (
+        <>
+          <link rel="canonical" href={canonical} />
+          <link rel="alternate" hreflang="en" href={alternates.en} />
+          <link rel="alternate" hreflang="vi" href={alternates.vi} />
+          <link rel="alternate" hreflang="x-default" href={alternates.en} />
+        </>
+      )
+    }
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta name="theme-color" content="#0b0b0c" />
+
+    <meta property="og:type" content={jsonLd ? 'article' : 'website'} />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={og} />
+    <meta property="og:locale" content={lang === 'vi' ? 'vi_VN' : 'en_US'} />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <Font cssVariable="--font-sans" preload />
+    <Font cssVariable="--font-mono" />
+
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">{t(lang, 'skip')}</a>
+    <Hud lang={lang} home={home} />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    {!home && <Footer lang={lang} />}
+    <ReelPlayer lang={lang} />
+  </body>
+</html>

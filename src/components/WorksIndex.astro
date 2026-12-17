@@ -1,0 +1,201 @@
+---
+import { Image } from 'astro:assets';
+import Filter from './Filter.astro';
+import { localePath, t, type Lang } from '../i18n/t';
+import { CATEGORIES } from '../content.config';
+import type { Work } from '../lib/works';
+
+interface Props {
+  lang: Lang;
+  works: Work[];
+}
+const { lang, works } = Astro.props;
+const categories = CATEGORIES.map((name) => ({
+  name,
+  count: works.filter((w) => w.data.category.includes(name)).length,
+})).filter((c) => c.count > 0);
+const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
+---
+
+<div class="index" data-works-index>
+  <div class="index-head">
+    <h1 class="index-title">{t(lang, 'works.title')}</h1>
+    <Filter lang={lang} categories={categories} total={works.length} />
+  </div>
+
+  <ol class="index-list" role="list">
+    {
+      works.map((w, i) => (
+        <li class="row" data-cat={cats(w)} data-i={i}>
+          <a href={localePath(lang, `/works/${w.slug}/`)}>
+            <span class="row-num mono" aria-hidden="true">
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <span class="row-title">{w.title}</span>
+            <span class="row-meta mono muted">
+              {w.data.year} · {w.data.category.join(', ')}
+            </span>
+          </a>
+        </li>
+      ))
+    }
+  </ol>
+
+  <!-- Covers crossfade full-screen behind the list on hover / focus. Decorative. -->
+  <div class="backdrop" aria-hidden="true">
+    {
+      works.map((w, i) => (
+        <Image
+          src={w.data.cover}
+          alt=""
+          widths={[1280, 1920, 2560]}
+          sizes="100vw"
+          loading="lazy"
+          decoding="async"
+          data-i={i}
+        />
+      ))
+    }
+    <div class="vignette"></div>
+    <div class="grain"></div>
+  </div>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-works-index]');
+  if (root) {
+    const covers = [...root.querySelectorAll<HTMLImageElement>('.backdrop img')];
+    let current: HTMLImageElement | undefined;
+    const show = (i: string | undefined) => {
+      const next = covers.find((img) => img.dataset.i === i);
+      if (next === current) return;
+      current?.classList.remove('is-on');
+      next?.classList.add('is-on');
+      root.classList.toggle('has-cover', Boolean(next));
+      current = next;
+    };
+    root.querySelectorAll<HTMLElement>('.row').forEach((row) => {
+      const on = () => show(row.dataset.i);
+      row.addEventListener('pointerenter', on);
+      row.addEventListener('focusin', on);
+    });
+    root.querySelector('.index-list')?.addEventListener('pointerleave', () => show(undefined));
+    root.addEventListener('focusout', (e) => {
+      if (!root.contains((e as FocusEvent).relatedTarget as Node)) show(undefined);
+    });
+  }
+</script>
+
+<style>
+  .index {
+    position: relative;
+    padding-top: calc(var(--s-10) + var(--s-5));
+    min-height: 100svh;
+  }
+  .index-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: var(--s-5);
+    margin-bottom: var(--s-7);
+  }
+  .index-title {
+    font-size: var(--step-4);
+  }
+
+  .index-list {
+    position: relative;
+    z-index: 1;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  .row {
+    border-bottom: 1px solid var(--line);
+  }
+  .row a {
+    display: grid;
+    grid-template-columns: 3ch 1fr auto;
+    align-items: baseline;
+    gap: var(--s-4);
+    padding-block: var(--s-4);
+    text-decoration: none;
+    transition: opacity var(--t-mid) var(--ease);
+  }
+  .row-num {
+    color: var(--muted);
+  }
+  .row-title {
+    font-size: var(--step-3);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+    transition: transform var(--t-mid) var(--ease);
+  }
+  .row-meta {
+    text-align: right;
+  }
+
+  /* Dim the other rows while one is hovered or focused. */
+  @media (hover: hover) {
+    .index-list:hover .row a:not(:hover) {
+      opacity: 0.35;
+    }
+    .row a:hover .row-title {
+      transform: translateX(var(--s-2));
+    }
+  }
+  .index-list:has(a:focus-visible) .row a:not(:focus-visible) {
+    opacity: 0.35;
+  }
+
+  @media (max-width: 639px) {
+    .row a {
+      grid-template-columns: 3ch 1fr;
+    }
+    .row-meta {
+      grid-column: 2;
+      text-align: left;
+    }
+  }
+
+  /* CSS-only filter: a row hides unless its data-cat holds the checked value. */
+  .index:has(input[value='mv']:checked) .row:not([data-cat~='mv']),
+  .index:has(input[value='cg']:checked) .row:not([data-cat~='cg']),
+  .index:has(input[value='compositing']:checked) .row:not([data-cat~='compositing']),
+  .index:has(input[value='motion']:checked) .row:not([data-cat~='motion']) {
+    display: none;
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .backdrop :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  .backdrop :global(img.is-on) {
+    opacity: 0.42;
+  }
+  .backdrop .vignette,
+  .backdrop .grain {
+    opacity: 0;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  .index.has-cover .backdrop .vignette {
+    opacity: 1;
+  }
+  .index.has-cover .backdrop .grain {
+    opacity: 0.07;
+  }
+</style>

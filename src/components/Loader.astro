@@ -1,0 +1,95 @@
+---
+import { t, type Lang } from '../i18n/t';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+
+<!-- First visit only, ≤ 1.5 s, never an Enter gate. Hidden before paint on repeat visits. -->
+<script is:inline>
+  try {
+    if (sessionStorage.getItem('sh0d:loaded') || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.dataset.loaded = '';
+    }
+  } catch {
+    document.documentElement.dataset.loaded = '';
+  }
+</script>
+
+<div class="loader" role="status" aria-label={t(lang, 'loader.label')} data-loader>
+  <span class="loader-count mono" data-loader-count>000</span>
+  <span class="loader-bar" aria-hidden="true"><span data-loader-bar></span></span>
+</div>
+
+<script>
+  const root = document.documentElement;
+  const loader = document.querySelector<HTMLElement>('[data-loader]');
+  const count = document.querySelector<HTMLElement>('[data-loader-count]');
+  const bar = document.querySelector<HTMLElement>('[data-loader-bar]');
+
+  if (loader && !('loaded' in root.dataset)) {
+    const MAX = 1200; // ms: the counter always finishes, page ready or not
+    const start = performance.now();
+    let ready = document.readyState === 'complete';
+    addEventListener('load', () => (ready = true), { once: true });
+
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      // Ease toward 90 % until the page is ready, then run to 100.
+      const target = ready || elapsed > MAX ? 1 : 0.9;
+      const p = Math.min(target, 1 - Math.pow(1 - Math.min(elapsed / MAX, 1), 3));
+      if (count) count.textContent = String(Math.round(p * 100)).padStart(3, '0');
+      if (bar) bar.style.transform = `scaleX(${p})`;
+      if (p >= 1) {
+        try {
+          sessionStorage.setItem('sh0d:loaded', '1');
+        } catch {}
+        loader.classList.add('is-done');
+        setTimeout(() => (root.dataset.loaded = ''), 300);
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+</script>
+
+<style>
+  .loader {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-content: end start;
+    gap: var(--s-3);
+    padding: var(--edge);
+    background: var(--bg);
+    transition: opacity 300ms var(--ease);
+  }
+  :global(html[data-loaded]) .loader {
+    display: none;
+  }
+  .loader.is-done {
+    opacity: 0;
+  }
+  .loader-count {
+    font-size: var(--step-2);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .loader-bar {
+    display: block;
+    width: min(240px, 50vw);
+    height: 1px;
+    background: var(--line);
+  }
+  .loader-bar span {
+    display: block;
+    height: 100%;
+    background: var(--text);
+    transform-origin: left;
+    transform: scaleX(0);
+  }
+</style>

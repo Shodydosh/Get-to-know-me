@@ -1,0 +1,26 @@
+---
+import type { GetStaticPaths } from 'astro';
+import WorkPage from '../../views/WorkPage.astro';
+import { getWorks, type Work } from '../../lib/works';
+
+export const getStaticPaths = (async () => {
+  const works = await getWorks('en');
+  return works.map((work, i) => ({
+    params: { slug: work.slug },
+    props: {
+      work,
+      prev: works[(i - 1 + works.length) % works.length]!,
+      next: works[(i + 1) % works.length]!,
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  work: Work;
+  prev: Work;
+  next: Work;
+}
+const { work, prev, next } = Astro.props;
+---
+
+<WorkPage lang="en" work={work} prev={prev} next={next} />

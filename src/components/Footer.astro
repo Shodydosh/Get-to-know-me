@@ -1,0 +1,42 @@
+---
+import { t, type Lang } from '../i18n/t';
+import { SITE, instagramUrl } from '../site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+
+<footer class="footer container mono">
+  <span class="muted">{t(lang, 'footer.rights', { year: new Date().getFullYear() })}</span>
+  <span class="links">
+    {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
+    {SITE.instagram && <a href={instagramUrl(SITE.instagram)}>Instagram</a>}
+  </span>
+</footer>
+
+<style>
+  .footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--s-4);
+    padding-block: var(--s-8) var(--edge);
+    border-top: 1px solid var(--line);
+    margin-top: var(--s-9);
+  }
+  .links {
+    display: flex;
+    gap: var(--s-5);
+  }
+  a {
+    text-decoration: none;
+    color: var(--muted);
+  }
+  @media (hover: hover) {
+    a:hover {
+      color: var(--text);
+    }
+  }
+</style>

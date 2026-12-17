@@ -1,0 +1,99 @@
+---
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n/t';
+import { SITE, instagramUrl } from '../site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const hasCv = existsSync(join(process.cwd(), 'public', 'cv.pdf'));
+const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
+---
+
+<Base lang={lang} path="/about/" title={t(lang, 'meta.about')} description={t(lang, 'meta.aboutDescription')}>
+  <div class="about container">
+    <h1 class="about-title">{t(lang, 'about.title')}</h1>
+
+    <p class="about-bio">{t(lang, 'about.bio')}</p>
+
+    <dl class="about-facts">
+      <div>
+        <dt class="mono muted">{t(lang, 'about.tools')}</dt>
+        <dd>
+          <ul role="list" class="tools">
+            {tools.map((tool) => <li>{tool}</li>)}
+          </ul>
+        </dd>
+      </div>
+      <div>
+        <dt class="mono muted">{t(lang, 'about.pipeline')}</dt>
+        <dd>{t(lang, 'about.pipelineText')}</dd>
+      </div>
+      {
+        (SITE.email || SITE.instagram || hasCv) && (
+          <div>
+            <dt class="mono muted">{t(lang, 'about.contact')}</dt>
+            <dd class="links">
+              {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
+              {SITE.instagram && <a href={instagramUrl(SITE.instagram)}>Instagram @{SITE.instagram}</a>}
+              {hasCv && (
+                <a href="/cv.pdf" download>
+                  {t(lang, 'about.cv')}
+                </a>
+              )}
+            </dd>
+          </div>
+        )
+      }
+    </dl>
+  </div>
+</Base>
+
+<style>
+  .about {
+    padding-top: calc(var(--s-10) + var(--s-5));
+    display: grid;
+    gap: var(--s-7);
+  }
+  .about-title {
+    font-size: var(--step-4);
+  }
+  .about-bio {
+    max-width: 28ch;
+    font-size: var(--step-3);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-weight: 400;
+  }
+  .about-facts {
+    display: grid;
+    gap: var(--s-6);
+    max-width: 960px;
+  }
+  @media (min-width: 900px) {
+    .about-facts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--s-7);
+    }
+  }
+  .about-facts dt {
+    margin-bottom: var(--s-3);
+    padding-bottom: var(--s-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .about-facts dd {
+    margin: 0;
+  }
+  .tools {
+    margin: 0;
+    display: grid;
+    gap: var(--s-1);
+  }
+  .links {
+    display: grid;
+    gap: var(--s-2);
+  }
+</style>

@@ -1,0 +1,439 @@
+/**
+ * Home Works slider: an infinite horizontal strip in WebGL (OGL).
+ * Focus view: the active work is large and clean, the rest are thin, dark, liquid slices.
+ * Gallery view: every work is a full card in the same row.
+ * Scroll, drag, swipe and arrow keys move it; it snaps to the nearest work after 300 ms idle.
+ */
+import { Renderer, Camera, Transform, Plane, Program, Mesh, Texture } from 'ogl';
+import type { SliderItem } from '../lib/slider';
+
+type View = 'focus' | 'gallery';
+
+const vertex = /* glsl */ `
+  attribute vec3 position;
+  attribute vec2 uv;
+  uniform mat4 modelViewMatrix;
+  uniform mat4 projectionMatrix;
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const fragment = /* glsl */ `
+  precision highp float;
+  uniform sampler2D tMap;
+  uniform sampler2D tVideo;
+  uniform vec2 uPlane;   // plane size, px
+  uniform vec2 uImage;   // texture size, px
+  uniform vec2 uVideo;
+  uniform float uActive; // 1 = active and clean, 0 = slice
+  uniform float uVideoMix;
+  uniform float uTime;
+  uniform float uVelocity;
+  varying vec2 vUv;
+
+  vec2 coverUv(vec2 uv, vec2 plane, vec2 image) {
+    vec2 ratio = vec2(
+      min((plane.x / plane.y) / (image.x / image.y), 1.0),
+      min((plane.y / plane.x) / (image.y / image.x), 1.0)
+    );
+    return vec2(uv.x * ratio.x + (1.0 - ratio.x) * 0.5, uv.y * ratio.y + (1.0 - ratio.y) * 0.5);
+  }
+
+  // cheap value noise
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  }
+
+  void main() {
+    float slice = 1.0 - uActive;
+    vec2 uv = vUv;
+    // Slow flow-map distortion on slices, plus a touch of shear while the strip moves.
+    float n = noise(vec2(uv.x * 3.0, uv.y * 4.0 + uTime * 0.12));
+    float n2 = noise(vec2(uv.y * 5.0 - uTime * 0.08, uv.x * 2.0));
+    uv += slice * 0.045 * vec2(n - 0.5, n2 - 0.5);
+    uv.x += uVelocity * 0.02 * (uv.y - 0.5);
+
+    vec3 color = texture2D(tMap, coverUv(uv, uPlane, uImage)).rgb;
+    if (uVideoMix > 0.001) {
+      vec3 v = texture2D(tVideo, coverUv(uv, uPlane, uVideo)).rgb;
+      color = mix(color, v, uVideoMix);
+    }
+
+    float grey = dot(color, vec3(0.299, 0.587, 0.114));
+    color = mix(color, vec3(grey), slice * 0.55);
+    color *= mix(1.0, 0.32, slice);
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const pad = (n: number) => String(n).padStart(2, '0');
+
+export function mountSlider(root: HTMLElement, items: SliderItem[]) {
+  const stage = root.querySelector<HTMLElement>('[data-stage]')!;
+  const strip = root.querySelector<HTMLElement>('[data-strip]')!;
+  const captionTitle = root.querySelector<HTMLElement>('[data-caption-title]')!;
+  const captionMeta = root.querySelector<HTMLElement>('[data-caption-meta]')!;
+  const caption = root.querySelector<HTMLElement>('[data-caption]')!;
+  const counter = root.querySelector<HTMLElement>('[data-counter]')!;
+  const views = root.querySelector<HTMLElement>('[data-views]')!;
+  const n = items.length;
+
+  const renderer = new Renderer({ dpr: Math.min(devicePixelRatio, 2), alpha: false, antialias: true });
+  const gl = renderer.gl;
+  gl.clearColor(11 / 255, 11 / 255, 12 / 255, 1);
+  stage.prepend(gl.canvas);
+
+  const camera = new Camera(gl, { left: -1, right: 1, top: 1, bottom: -1, near: 0.1, far: 10 });
+  camera.position.z = 1;
+  const scene = new Transform();
+  const geometry = new Plane(gl, { widthSegments: 1, heightSegments: 1 });
+
+  // One shared video element plays sh0d's clip on the active work.
+  const video = document.createElement('video');
+  video.muted = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.crossOrigin = 'anonymous';
+  const videoTexture = new Texture(gl, { generateMipmaps: false });
+  let videoFor = -1;
+  let videoReady = false;
+  video.addEventListener('playing', () => (videoReady = true));
+
+  const canWebm = video.canPlayType('video/webm; codecs="vp9"') !== '';
+
+  // Enough copies of the list to fill the widest view, so the loop never shows a gap.
+  const copies = Math.max(1, Math.ceil(14 / n));
+  const N = n * copies;
+
+  interface Card {
+    mesh: Mesh;
+    item: number;
+    active: number;
+    plane: number[];
+    videoMix: number;
+  }
+
+  const loadTexture = (src: string, tex: Texture) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.crossOrigin = 'anonymous';
+    img.src = src;
+    img.decode().then(
+      () => {
+        tex.image = img;
+      },
+      () => {},
+    );
+  };
+
+  const textures = items.map((it) => {
+    const tex = new Texture(gl, { generateMipmaps: false });
+    loadTexture(it.small, tex);
+    return { tex, large: false, w: it.w, h: it.h };
+  });
+
+  // One shader program for every card (one compile); per-card values are set just before each draw.
+  const program = new Program(gl, {
+    vertex,
+    fragment,
+    uniforms: {
+      tMap: { value: textures[0]!.tex },
+      tVideo: { value: videoTexture },
+      uPlane: { value: [1, 1] },
+      uImage: { value: [1, 1] },
+      uVideo: { value: [1280, 720] },
+      uActive: { value: 0 },
+      uVideoMix: { value: 0 },
+      uTime: { value: 0 },
+      uVelocity: { value: 0 },
+    },
+  });
+  const u = program.uniforms;
+
+  const cards: Card[] = Array.from({ length: N }, (_, i) => {
+    const item = i % n;
+    const mesh = new Mesh(gl, { geometry, program });
+    const card: Card = { mesh, item, active: 0, plane: [1, 1], videoMix: 0 };
+    mesh.onBeforeRender(() => {
+      const t = textures[item]!;
+      u.tMap!.value = t.tex;
+      u.uImage!.value = [t.w, t.h];
+      u.uPlane!.value = card.plane;
+      u.uActive!.value = card.active;
+      u.uVideoMix!.value = card.videoMix;
+    });
+    mesh.setParent(scene);
+    return card;
+  });
+
+  // ---------------- state ----------------
+  const url = new URL(location.href);
+  const narrow = () => innerWidth < 640;
+  let view: View = (url.searchParams.get('view') as View) || (narrow() ? 'gallery' : 'focus');
+  if (view !== 'focus' && view !== 'gallery') view = 'focus';
+  let viewMix = view === 'gallery' ? 1 : 0; // animated 0 = focus, 1 = gallery
+  let viewFrom = viewMix;
+  let viewStart = 0;
+
+  let current = 0; // position, in cards
+  let target = 0;
+  let lastInput = 0;
+  let activeIndex = -1;
+  let width = 0;
+  let height = 0;
+  let running = true;
+
+  const layout = () => {
+    const isNarrow = narrow();
+    const activeW = Math.min(width * (isNarrow ? 0.86 : 0.56), height * 0.6 * (16 / 9));
+    const rowH = activeW * (9 / 16);
+    const sliceW = Math.max(isNarrow ? 10 : 18, width * (isNarrow ? 0.02 : 0.03));
+    const gap = isNarrow ? 6 : 10;
+    const galleryW = isNarrow ? width * 0.72 : Math.min(width * 0.27, 520);
+    const galleryH = galleryW * (9 / 16);
+    return { activeW, rowH, sliceW, gap, galleryW, galleryH };
+  };
+  let L = layout();
+
+  const resize = () => {
+    width = stage.clientWidth;
+    height = stage.clientHeight;
+    renderer.setSize(width, height);
+    camera.left = -width / 2;
+    camera.right = width / 2;
+    camera.top = height / 2;
+    camera.bottom = -height / 2;
+    camera.orthographic();
+    L = layout();
+  };
+
+  /** Signed distance in cards from the centre, wrapped to [-N/2, N/2). */
+  const offset = (i: number, pos: number) => {
+    let d = (((i - pos) % N) + N) % N;
+    if (d >= N / 2) d -= N;
+    return d;
+  };
+
+  /** Centre x and width for a card at distance d, in px. */
+  const place = (d: number) => {
+    const a = Math.abs(d);
+    const s = Math.sign(d);
+    // focus
+    const first = L.activeW / 2 + L.gap + L.sliceW / 2;
+    const fx = a < 1 ? a * first : first + (a - 1) * (L.sliceW + L.gap);
+    const fw = a < 1 ? mix(L.activeW, L.sliceW, smooth(a)) : L.sliceW;
+    // gallery
+    const gx = a * (L.galleryW + L.gap * 2);
+    const gw = L.galleryW;
+    const v = smooth(viewMix);
+    return {
+      x: s * mix(fx, gx, v),
+      w: mix(fw, gw, v),
+      h: mix(L.rowH, L.galleryH, v),
+    };
+  };
+
+  const setActive = (index: number) => {
+    if (index === activeIndex) return;
+    activeIndex = index;
+    const it = items[index]!;
+    caption.style.opacity = '0';
+    setTimeout(() => {
+      captionTitle.textContent = it.title;
+      captionMeta.textContent = `${it.year} · ${it.cats}`;
+      caption.style.opacity = '1';
+    }, 120);
+    counter.textContent = pad(index + 1);
+
+    // Upgrade the active cover to full size once.
+    const t = textures[index]!;
+    if (!t.large) {
+      t.large = true;
+      loadTexture(it.large, t.tex);
+    }
+
+    // Swap the clip after the strip settles a little.
+    videoReady = false;
+    videoFor = index;
+    video.pause();
+    video.src = canWebm && it.webm ? it.webm : it.mp4;
+    videoTexture.image = video;
+    video.play().catch(() => {});
+  };
+
+  // ---------------- input ----------------
+  const nudge = (delta: number) => {
+    target += delta;
+    lastInput = performance.now();
+  };
+
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? height : 1;
+      nudge(clamp((d * unit) / (view === 'gallery' ? L.galleryW : 420), -0.6, 0.6));
+    },
+    { passive: false },
+  );
+
+  let dragX: number | null = null;
+  let dragMoved = 0;
+  stage.addEventListener('pointerdown', (e) => {
+    dragX = e.clientX;
+    dragMoved = 0;
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (dragX === null) return;
+    const dx = e.clientX - dragX;
+    dragX = e.clientX;
+    dragMoved += Math.abs(dx);
+    const unit = view === 'gallery' ? L.galleryW + L.gap * 2 : L.sliceW + L.gap + 60;
+    nudge(-dx / unit);
+  });
+  const endDrag = (e: PointerEvent) => {
+    if (dragX === null) return;
+    dragX = null;
+    if (dragMoved < 6) click(e);
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', () => (dragX = null));
+
+  const click = (e: PointerEvent) => {
+    const rect = stage.getBoundingClientRect();
+    const px = e.clientX - rect.left - width / 2;
+    const py = rect.top + height / 2 - e.clientY;
+    for (let i = 0; i < N; i++) {
+      const d = offset(i, current);
+      const p = place(d);
+      if (Math.abs(px - p.x) <= p.w / 2 && Math.abs(py) <= p.h / 2) {
+        if (Math.abs(d) < 0.5) location.href = items[i % n]!.href;
+        else nudge(d);
+        return;
+      }
+    }
+  };
+
+  // Arrow keys anywhere on Home (except in form fields and the reel dialog).
+  addEventListener('keydown', (e) => {
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, dialog[open]')) return;
+    if (e.key === 'ArrowRight') {
+      target = Math.round(target) + 1;
+      lastInput = performance.now();
+    } else if (e.key === 'ArrowLeft') {
+      target = Math.round(target) - 1;
+      lastInput = performance.now();
+    }
+  });
+
+  // Tabbing through the hidden link list moves the strip to that work.
+  strip.addEventListener('focusin', (e) => {
+    const li = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
+    if (!li) return;
+    const index = Number(li.dataset.i);
+    const now = Math.round(current);
+    const base = now - (((now % n) + n) % n);
+    let next = base + index;
+    if (next - current > n / 2) next -= n;
+    if (current - next > n / 2) next += n;
+    target = next;
+    lastInput = performance.now();
+  });
+
+  // View toggle, kept in ?view=
+  views.hidden = false;
+  const setView = (next: View, animate = true) => {
+    view = next;
+    viewFrom = viewMix;
+    viewStart = animate ? performance.now() : 0;
+    if (!animate) viewMix = next === 'gallery' ? 1 : 0;
+    views.querySelectorAll<HTMLButtonElement>('[data-set-view]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.setView === next));
+    });
+    root.dataset.view = next;
+    if (!animate) return; // initial state: leave the URL alone
+    const u = new URL(location.href);
+    if (next === 'gallery') u.searchParams.set('view', 'gallery');
+    else u.searchParams.delete('view');
+    history.replaceState(null, '', u);
+  };
+  views.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-view]');
+    if (b) setView(b.dataset.setView as View);
+  });
+  setView(view, false);
+
+  // ---------------- loop ----------------
+  let last = performance.now();
+  const frame = (now: number) => {
+    if (!running) return;
+    const dt = Math.min((now - last) / 16.667, 4);
+    last = now;
+
+    // Snap to the nearest card after 300 ms idle.
+    if (now - lastInput > 300 && dragX === null) target = mix(target, Math.round(target), 1 - Math.pow(0.85, dt));
+    const prev = current;
+    current += (target - current) * (1 - Math.pow(1 - 0.08, dt));
+    const velocity = clamp((current - prev) / Math.max(dt, 0.001), -1, 1);
+
+    if (viewStart) {
+      const p = clamp((now - viewStart) / 600, 0, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      viewMix = mix(viewFrom, view === 'gallery' ? 1 : 0, eased);
+      if (p >= 1) viewStart = 0;
+    }
+
+    const nearest = ((Math.round(current) % n) + n) % n;
+    setActive(nearest);
+
+    if (videoReady && video.readyState >= 2) videoTexture.needsUpdate = true;
+
+    for (let i = 0; i < N; i++) {
+      const card = cards[i]!;
+      const d = offset(i, current);
+      const p = place(d);
+      card.mesh.position.x = p.x;
+      card.mesh.scale.set(p.w, p.h, 1);
+      card.mesh.visible = Math.abs(p.x) - p.w / 2 < width / 2 + 20;
+      card.active = Math.max(viewMix, 1 - clamp(Math.abs(d) * 2, 0, 1));
+      card.plane = [p.w, p.h];
+      const isVideo = card.item === videoFor && Math.abs(d) < 0.5 && videoReady;
+      card.videoMix = mix(card.videoMix, isVideo ? 1 : 0, 1 - Math.pow(0.88, dt));
+    }
+    u.uTime!.value = now / 1000;
+    u.uVelocity!.value = velocity;
+    if (videoReady) u.uVideo!.value = [video.videoWidth || 1280, video.videoHeight || 720];
+
+    renderer.render({ scene, camera });
+    requestAnimationFrame(frame);
+  };
+
+  // Pause when the tab is hidden.
+  document.addEventListener('visibilitychange', () => {
+    running = !document.hidden;
+    if (running) {
+      last = performance.now();
+      requestAnimationFrame(frame);
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  });
+
+  new ResizeObserver(resize).observe(stage);
+  resize();
+  root.classList.add('is-gl');
+  requestAnimationFrame(frame);
+}

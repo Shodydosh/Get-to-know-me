@@ -1,0 +1,96 @@
+---
+import { t, type Lang } from '../i18n/t';
+
+interface Props {
+  lang: Lang;
+  categories: { name: string; count: number }[];
+  total: number;
+}
+const { lang, categories, total } = Astro.props;
+const slug = (c: string) => c.toLowerCase();
+---
+
+<!--
+  Radios filter the list with CSS :has(), so it works with JS off.
+  JS only mirrors the choice into ?cat= so a filtered view can be shared.
+-->
+<fieldset class="filter mono" data-filter>
+  <legend class="sr-only">{t(lang, 'works.filter')}</legend>
+  <label>
+    <input type="radio" name="cat" value="all" checked />
+    <span>{t(lang, 'works.all')} <sup>{total}</sup></span>
+  </label>
+  {
+    categories.map((c) => (
+      <label>
+        <input type="radio" name="cat" value={slug(c.name)} />
+        <span>
+          {c.name} <sup>{c.count}</sup>
+        </span>
+      </label>
+    ))
+  }
+</fieldset>
+
+<script>
+  const filter = document.querySelector<HTMLFieldSetElement>('[data-filter]');
+  if (filter) {
+    const want = new URLSearchParams(location.search).get('cat')?.toLowerCase();
+    const radio = want && filter.querySelector<HTMLInputElement>(`input[value="${CSS.escape(want)}"]`);
+    if (radio) radio.checked = true;
+    filter.addEventListener('change', (event) => {
+      const value = (event.target as HTMLInputElement).value;
+      const url = new URL(location.href);
+      if (value === 'all') url.searchParams.delete('cat');
+      else url.searchParams.set('cat', value);
+      history.replaceState(null, '', url);
+    });
+  }
+</script>
+
+<style>
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-5);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  label {
+    position: relative;
+    cursor: pointer;
+    color: var(--muted);
+    padding-block: var(--s-2);
+  }
+  input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  span {
+    border-bottom: 1px solid transparent;
+    padding-bottom: 2px;
+    transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+  }
+  sup {
+    font-size: 0.75em;
+    vertical-align: super;
+    line-height: 0;
+    color: var(--muted);
+  }
+  input:checked + span {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+  @media (hover: hover) {
+    label:hover input:not(:checked) + span {
+      color: var(--text);
+    }
+  }
+</style>

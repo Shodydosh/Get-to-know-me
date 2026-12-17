@@ -1,0 +1,260 @@
+---
+import { Image, getImage } from 'astro:assets';
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import WorkClip from '../components/WorkClip.astro';
+import BeforeAfter from '../components/BeforeAfter.astro';
+import LiteYouTube from '../components/LiteYouTube.astro';
+import Credits from '../components/Credits.astro';
+import { localePath, t, type Lang } from '../i18n/t';
+import { handleUrl, type Work } from '../lib/works';
+import { SITE } from '../site';
+
+interface Props {
+  lang: Lang;
+  work: Work;
+  prev: Work;
+  next: Work;
+}
+const { lang, work, prev, next } = Astro.props;
+const d = work.data;
+const { Content } = await render(lang === 'vi' && work.viEntry ? work.viEntry : work.entry);
+const og = await getImage({ src: d.cover, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
+const path = `/works/${work.slug}/`;
+const site = Astro.site ?? new URL(Astro.url.origin);
+
+const meta = [
+  { k: t(lang, 'work.role'), v: d.role.join(', ') },
+  { k: t(lang, 'work.tools'), v: d.tools.join(', ') },
+  { k: t(lang, 'work.year'), v: String(d.year) },
+  { k: t(lang, 'work.category'), v: d.category.join(', ') },
+  d.artist && { k: t(lang, 'work.artist'), v: d.artist },
+  d.director && { k: t(lang, 'work.director'), v: d.director },
+  d.client && { k: t(lang, 'work.client'), v: d.client },
+].filter((m): m is { k: string; v: string } => Boolean(m && m.v));
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CreativeWork',
+  name: work.title,
+  dateCreated: String(d.year),
+  inLanguage: lang,
+  url: new URL(localePath(lang, path), site).href,
+  image: new URL(og.src, site).href,
+  genre: d.category,
+  creator: { '@type': 'Person', name: SITE.name },
+  ...(work.summary ? { description: work.summary } : {}),
+};
+---
+
+<Base lang={lang} path={path} title={work.title} description={work.summary} ogImage={og.src} jsonLd={jsonLd}>
+  <article class="work">
+    <header class="work-head container">
+      <p class="mono muted"><a href={localePath(lang, '/works/')}>← {t(lang, 'work.back')}</a></p>
+      <h1 class="work-title">{work.title}</h1>
+    </header>
+
+    <div class="work-clip container">
+      <WorkClip
+        mp4={work.clip.mp4}
+        webm={work.clip.webm}
+        poster={d.cover}
+        label={t(lang, 'work.clipLabel', { title: work.title })}
+        eager
+      />
+    </div>
+
+    <div class="work-body container">
+      <dl class="work-meta">
+        {
+          meta.map((m) => (
+            <div>
+              <dt class="mono muted">{m.k}</dt>
+              <dd>
+                {handleUrl(m.v) ? <a href={handleUrl(m.v)!}>{m.v}</a> : m.v}
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+      <div class="work-text">
+        <Content />
+      </div>
+    </div>
+
+    {
+      work.stills.length > 0 && (
+        <section class="work-section container" aria-labelledby="stills">
+          <h2 id="stills" class="mono muted">
+            {t(lang, 'work.stills')}
+          </h2>
+          <div class="stills">
+            {work.stills.map((img, i) => (
+              <Image
+                src={img}
+                alt={`${work.title} — ${t(lang, 'work.stills')} ${i + 1}`}
+                widths={[640, 1024, 1600, 2400]}
+                sizes="(min-width: 900px) 50vw, 100vw"
+                loading="lazy"
+              />
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    {
+      work.breakdown.length > 0 && (
+        <section class="work-section container" aria-labelledby="breakdown">
+          <h2 id="breakdown" class="mono muted">
+            {t(lang, 'work.breakdown')}
+          </h2>
+          <div class="breakdowns">
+            {work.breakdown.map((b) => (
+              <BeforeAfter before={b.before} after={b.after} label={b.label} lang={lang} />
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    {
+      (d.youtube || d.credits.length > 0) && (
+        <section class="work-section work-original container" aria-labelledby="original">
+          <h2 id="original" class="mono muted">
+            {d.youtube ? t(lang, 'work.original') : t(lang, 'work.credits')}
+          </h2>
+          <div class="original-grid">
+            {d.youtube && <LiteYouTube url={d.youtube} title={work.title} lang={lang} />}
+            {d.credits.length > 0 && <Credits credits={d.credits} />}
+          </div>
+        </section>
+      )
+    }
+
+    <nav class="work-pager container mono" aria-label={t(lang, 'work.back')}>
+      <a href={localePath(lang, `/works/${prev.slug}/`)} rel="prev">
+        <span class="muted">← {t(lang, 'work.prev')}</span>
+        <span class="pager-title">{prev.title}</span>
+      </a>
+      <a href={localePath(lang, `/works/${next.slug}/`)} rel="next" class="next">
+        <span class="muted">{t(lang, 'work.next')} →</span>
+        <span class="pager-title">{next.title}</span>
+      </a>
+    </nav>
+  </article>
+</Base>
+
+<style>
+  .work {
+    padding-top: calc(var(--s-10) + var(--s-4));
+  }
+  .work-head {
+    display: grid;
+    gap: var(--s-4);
+    margin-bottom: var(--s-6);
+  }
+  .work-head a {
+    text-decoration: none;
+  }
+  .work-title {
+    font-size: var(--step-4);
+    /* the one deliberate break: the title runs slightly past the text column */
+    margin-left: -0.04em;
+  }
+
+  .work-body {
+    display: grid;
+    gap: var(--s-7);
+    margin-top: var(--s-7);
+  }
+  @media (min-width: 900px) {
+    .work-body {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      gap: var(--s-8);
+    }
+  }
+  .work-meta {
+    display: grid;
+    gap: var(--s-4);
+    align-content: start;
+  }
+  .work-meta dd {
+    margin: 2px 0 0;
+  }
+  .work-text {
+    max-width: var(--measure);
+    font-size: var(--step-1);
+    line-height: 1.55;
+  }
+  .work-text :global(p + p) {
+    margin-top: 1em;
+  }
+
+  .work-section {
+    margin-top: var(--s-9);
+  }
+  .work-section h2 {
+    font-size: var(--step--1);
+    margin-bottom: var(--s-5);
+    padding-bottom: var(--s-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .stills {
+    display: grid;
+    gap: var(--gutter);
+  }
+  @media (min-width: 900px) {
+    .stills {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    /* every third still runs full width */
+    .stills :global(img:nth-child(3n + 1)) {
+      grid-column: 1 / -1;
+    }
+  }
+  .stills :global(img) {
+    width: 100%;
+    height: auto;
+    background: var(--raised);
+  }
+
+  .breakdowns {
+    display: grid;
+    gap: var(--s-8);
+  }
+
+  .original-grid {
+    display: grid;
+    gap: var(--s-7);
+  }
+  @media (min-width: 900px) {
+    .original-grid {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+      align-items: start;
+    }
+  }
+
+  .work-pager {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s-5);
+    margin-top: var(--s-9);
+  }
+  .work-pager a {
+    display: grid;
+    gap: var(--s-2);
+    text-decoration: none;
+  }
+  .work-pager .next {
+    text-align: right;
+  }
+  .pager-title {
+    font-family: var(--sans);
+    text-transform: none;
+    letter-spacing: var(--tracking-display);
+    font-size: var(--step-2);
+    color: var(--text);
+  }
+</style>
