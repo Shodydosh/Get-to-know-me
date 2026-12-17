@@ -57,6 +57,22 @@ const fragment = /* glsl */ `
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
   }
+  float fbm(vec2 p) {
+    float f = 0.5 * noise(p);
+    p = p * 2.03 + 17.1;
+    f += 0.25 * noise(p);
+    p = p * 2.01 + 31.7;
+    f += 0.125 * noise(p);
+    return f / 0.875;
+  }
+  // Domain-warped fBm (after Inigo Quilez, "warp"): curling, ink-like fronts instead of blobs.
+  float warped(vec2 p, float t) {
+    vec2 q = vec2(fbm(p + vec2(0.0, t * 0.12)), fbm(p + vec2(5.2, 1.3) - t * 0.09));
+    return fbm(p + 1.7 * q);
+  }
+  // 4 x 4 ordered dither threshold in [0, 1)
+  float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+  float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 
   void main() {
     float slice = 1.0 - uActive;
@@ -76,38 +92,40 @@ const fragment = /* glsl */ `
     color = mix(color, vec3(grey), slice * 0.55);
     color *= mix(1.0, 0.32, slice);
 
-    // ASCII layer (refs: TRACE, ASCII Art Archive, AIBK). Every cell is binary: either the clean
-    // image or a crisp glyph on charcoal. Nothing is blurred or blended half-way.
-    // - Slices always read as glyph columns, with a soft pulse running down each column.
-    // - Moving: the active work flips to glyphs cell by cell along a noise front, leading edge
-    //   first; cells about to flip scramble (decode).
-    // - Pointer: a lens of glyphs follows the mouse; its rim of cells decodes.
-    // - Idle: every few seconds a 3-row scan line sweeps the card, led by a 1 px crimson rule.
+    // ASCII layer (refs: TRACE, ASCII Art Archive, AIBK; dissolve after the noise-threshold
+    // technique, fronts from domain-warped fBm). One field, "depth", says how far a cell is
+    // inside the ASCII: 0 = clean image, 1 = dense glyphs on charcoal. Across the soft band
+    // between, cells switch on by an ordered-dither threshold and use lighter glyphs, with the
+    // image still showing behind them, so the border feathers while every glyph stays crisp.
     vec2 px = vUv * uPlane;
     vec2 cell = floor(px / uCell);
     vec2 cellUv = (cell + 0.5) * uCell / uPlane;
-    float amount = slice * 1.2 + abs(uVelocity) * 3.2;
-    float front = noise(cell * 0.11 + vec2(0.0, uTime * 0.5));
-    float lead = uVelocity >= 0.0 ? cellUv.x : 1.0 - cellUv.x;
-    float thr = 0.12 + 0.55 * front + 0.33 * lead;
-    float a = step(thr, amount);
-    float rim = step(thr - 0.1, amount) - a;
+    vec2 aspect = vec2(uPlane.x / uPlane.y, 1.0);
+    float wf = warped(cellUv * aspect * 2.4, uTime);
 
+    // Moving: leading edge first, along the warped front.
+    float amount = slice * 1.4 + abs(uVelocity) * 3.2;
+    float lead = uVelocity >= 0.0 ? cellUv.x : 1.0 - cellUv.x;
+    float thr = 0.1 + 0.6 * wf + 0.3 * lead;
+    float depth = (amount - thr) / 0.28;
+
+    // Pointer: an ink-drop lens; its radius breathes with the warp.
     if (uHover > 0.01) {
-      float r = 150.0 * uHover;
-      float ld = length((cell + 0.5) * uCell - uMouse) + (front - 0.5) * 40.0;
-      float inLens = step(ld, r);
-      a = max(a, inLens);
-      rim = max(rim, step(ld, r + uCell * 1.6) - inLens);
+      float r = 170.0 * uHover * (0.62 + 0.75 * warped(cellUv * aspect * 5.5 + 3.0, uTime * 1.6));
+      float ld = length((cell + 0.5) * uCell - uMouse);
+      depth = max(depth, (r - ld) / (r * 0.55));
     }
 
-    float sy = fract(uTime / 7.0) * 1.8 - 0.4;          // scan position, card space (off-card most of the time)
-    float rowsH = 3.0 * uCell / uPlane.y;
-    float scan = uActive * step(sy - rowsH, cellUv.y) * step(cellUv.y, sy);
-    a = max(a, scan);
-    float show = max(a, rim);
+    // Idle: a scan sweeps the card every 7 s and leaves a phosphor trail that thins out.
+    float sy = fract(uTime / 7.0) * 1.8 - 0.4;
+    float behind = (sy - cellUv.y) * uPlane.y / uCell; // rows behind the leading edge
+    float trail = behind < 0.0 ? 0.0 : (behind < 2.0 ? 1.2 : 1.0 - (behind - 2.0) / 14.0 + (wf - 0.5) * 0.5);
+    depth = max(depth, uActive * trail);
 
-    if (show > 0.5) {
+    float z = clamp(depth, 0.0, 1.0);
+    float on = step(bayer4(cell) * 0.92 + 0.04, z) * step(0.001, z);
+
+    if (on > 0.5) {
       vec2 o = uCell / uPlane;
       vec3 src = texture2D(tMap, coverUv(cellUv, uPlane, uImage)).rgb;
       vec3 srcR = texture2D(tMap, coverUv(cellUv + vec2(o.x, 0.0), uPlane, uImage)).rgb;
@@ -119,33 +137,34 @@ const fragment = /* glsl */ `
       }
       vec3 W = vec3(0.299, 0.587, 0.114);
       float lum = dot(src, W);
-      float idx = floor(clamp(lum * (1.15 + 0.6 * uActive), 0.0, 0.999) * DENSITY);
-      idx = max(idx, 3.0 * uActive); // the active work never shows empty cells
+      // Lighter glyphs toward the border, full density inside.
+      float dens = clamp(lum * (1.15 + 0.6 * uActive), 0.0, 0.999) * mix(0.45, 1.0, smoothstep(0.0, 0.8, z));
+      float idx = max(floor(dens * DENSITY), mix(1.0, 3.0, z) * uActive);
 
-      // Strong edges get a line glyph along the edge (gradient angle → | \ - /).
+      // Strong edges inside the ASCII get a line glyph along the edge (| \ - /).
       vec2 grad = vec2(dot(srcR, W) - lum, dot(srcU, W) - lum);
-      if (length(grad) > 0.07 && lum > 0.08) {
+      if (z > 0.6 && length(grad) > 0.07 && lum > 0.08) {
         float ang = mod(atan(grad.y, grad.x) + 0.3927, 3.14159265);
         idx = DENSITY + floor(ang / 0.7854);
       }
 
-      // Rim cells decode: a fresh random glyph every tick until they settle.
-      float tick = floor(uTime * 18.0);
-      if (rim > 0.5) idx = floor(hash(cell * 1.31 + tick) * DENSITY * 0.999);
-      if (rim > 0.5 && idx < 1.0) idx = 6.0; // never blank while decoding
+      // Border cells decode, each at its own pace.
+      float band = 1.0 - smoothstep(0.25, 0.7, z);
+      float tick = floor(uTime * (6.0 + 12.0 * hash(cell + 0.5)));
+      if (band > 0.05 && hash(cell + tick * 0.13) < band * 0.75) idx = 1.0 + floor(hash(cell * 1.31 + tick) * (DENSITY - 1.0));
 
       vec2 g = fract(px / uCell);
       float mask = texture2D(tGlyphs, vec2((idx + g.x) / GLYPHS, 1.0 - g.y)).r;
 
-      // Glyph colour: near-white for the active work (a hint of the image's hue), the image's
-      // own dim colour on slices; slices pulse. Crimson: some decoding cells, rare sparks.
       float sp = 0.12 + 0.4 * hash(vec2(cell.x, 3.1));
       float pulse = smoothstep(0.82, 1.0, fract(-cell.y * 0.035 + uTime * sp + hash(vec2(cell.x, 7.7)))) * slice;
       vec3 ink = mix(src * 1.35 + 0.06, mix(vec3(0.95), src * 1.6 + 0.1, 0.25) * (0.75 + 0.5 * lum), uActive);
-      ink *= (1.0 + pulse * 1.6) * mix(1.0, 0.75, slice);
-      float red = rim * step(hash(cell + tick * 0.37), 0.22) + step(0.995, hash(cell + floor(uTime * 4.0)));
+      ink *= (1.0 + pulse * 1.6 + band * 0.35 * uActive) * mix(1.0, 0.75, slice);
+      float red = band * step(hash(cell + tick * 0.37), 0.07) + step(0.996, hash(cell + floor(uTime * 4.0)));
       ink = mix(ink, CRIMSON * 1.2, clamp(red, 0.0, 1.0));
-      color = mix(vec3(0.09) * uActive, ink, mask);
+      // Behind the glyphs: the image near the border, charcoal deeper in.
+      vec3 bg = mix(color, vec3(0.09), smoothstep(0.35, 0.95, z)) * uActive;
+      color = mix(bg, ink, mask);
     }
 
     // The scan's leading edge: one crisp crimson pixel row.
