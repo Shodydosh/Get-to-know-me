@@ -82,37 +82,46 @@ const fragment = /* glsl */ `
   }
   float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-  void main() {
-    float slice = 1.0 - uActive;
-    vec2 px = vUv * uPlane;
-    vec2 aspect = vec2(uPlane.x / uPlane.y, 1.0);
-    vec3 color = sampleSrc(vUv);
+  // Closed slice: a fine, dim dot grid (1 px every 3 px) with a hint of the image's colour,
+  // drifting slowly like a flow map, so slices read as texture and the open work is the image.
+  vec3 closedLook(vec2 px) {
+    vec2 dc = floor(px / 3.0);
+    vec2 dUv = (dc + 0.5) * 3.0 / uPlane;
+    dUv += 0.03 * vec2(noise(vec2(dUv.x * 3.0, dUv.y * 4.0 + uTime * 0.12)) - 0.5,
+                       noise(vec2(dUv.y * 5.0 - uTime * 0.08, dUv.x * 2.0)) - 0.5);
+    vec3 sc = sampleSrc(dUv);
+    float lum = luma(sc);
+    vec2 g = fract(px / 3.0) * 3.0;
+    float inDot = step(g.x, 1.0) * step(g.y, 1.0);
+    float on = step(bayer4(dc) * 0.9 + 0.05, lum * 1.3 + 0.1);
+    vec3 ink = mix(vec3(0.45), sc * 1.3 + 0.08, 0.45) * (0.6 + 0.55 * lum);
+    return mix(C_BG, ink, on * inDot);
+  }
 
-    // One field, "z", says how far a block has broken down (refs: dot-matrix posters, 1-bit
-    // dithered renders): 0 = the clean image, then pixel blocks, then a dithered dot matrix
-    // on charcoal. Fronts come from domain-warped fBm, evaluated per block so they stay square.
+  // Open work: the clean image, which breaks down only with motion or under the pointer:
+  // clean -> pixel blocks -> a dithered dot matrix on near-black (refs: dot-matrix posters,
+  // 1-bit dithered renders). Fronts come from domain-warped fBm, per block so they stay square.
+  vec3 openLook(vec2 uv, vec2 px, vec2 aspect) {
+    vec3 color = sampleSrc(uv);
     float B = uCell * 2.0;
     vec2 blk = floor(px / B);
     vec2 blkUv = (blk + 0.5) * B / uPlane;
     float wf = warped(blkUv * aspect * 2.4, uTime);
-
-    // Moving: the leading edge breaks first, along the warped front. Slices stay broken down.
-    float amount = slice * 1.4 + abs(uVelocity) * 3.2;
+    float amount = abs(uVelocity) * 3.2;
     float lead = uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x;
     float depth = (amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28;
-    // Pointer: a lens whose radius breathes with the warp.
     if (uHover > 0.01) {
       float r = 150.0 * uHover * (0.75 + 0.45 * warped(blkUv * aspect * 5.5 + 3.0, uTime * 0.9));
       float ld = length((blk + 0.5) * B - uMouse);
       depth = max(depth, (r - ld) / (r * 0.55));
     }
     float z = clamp(depth, 0.0, 1.0);
+    if (z < 0.001) return color;
 
     // 1. Pixelate: blocks switch on by ordered dither across the outer band.
-    if (z > 0.001 && bayer4(blk) * 0.3 < z) {
+    if (bayer4(blk) * 0.3 < z) {
       color = sampleSrc(blkUv);
-      // Pixel sort while the strip moves: some 2 px rows smear into sorted streaks that trail
-      // the motion, only across bright spans and only inside the broken-down band.
+      // Pixel sort while moving: some 2 px rows smear into sorted streaks behind the motion.
       float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0);
       float row = floor(px.y / 2.0);
       if (sp > 0.05 && z < 0.75 && hash(vec2(row, 9.1)) < 0.14 * sp) {
@@ -126,41 +135,51 @@ const fragment = /* glsl */ `
         if (luma(sc) > 0.12) color = mix(sc, vec3(luma(sc)), 0.5) * (0.75 + 0.35 * f);
       }
     }
-
     // 2. Dot matrix: square dots on a fixed grid, tone by ordered dither, palette colours only.
-    // Closed slices use a finer, quieter grid: 1 px dots every 3 px, dim, with only a hint of
-    // the image's colour, so they read as texture and the open work stays the only image.
-    float closed = step(0.5, slice);
-    float P = mix(uCell, 3.0, closed);
-    vec2 dc = floor(px / P);
+    vec2 dc = floor(px / uCell);
     float dz = (z - 0.3) / 0.45;
     if (dz > 0.0 && bayer4(dc + 2.0) * 0.94 + 0.03 < dz) {
-      vec2 dUv = (dc + 0.5) * P / uPlane;
-      // Slices drift slowly, like a flow map.
-      dUv += slice * 0.03 * vec2(noise(vec2(dUv.x * 3.0, dUv.y * 4.0 + uTime * 0.12)) - 0.5,
-                                 noise(vec2(dUv.y * 5.0 - uTime * 0.08, dUv.x * 2.0)) - 0.5);
-      vec3 sc = sampleSrc(dUv);
-      float lum = luma(sc);
-      vec2 g = fract(px / P) * P;
-      float dotSz = mix(uCell - 2.0, 1.0, closed);
-      float inDot = step(g.x, dotSz) * step(g.y, dotSz);
-
-      vec3 ink;
-      float on;
-      if (closed > 0.5) {
-        on = step(bayer4(dc) * 0.9 + 0.05, lum * 1.3 + 0.1);
-        ink = mix(vec3(0.45), sc * 1.3 + 0.08, 0.45) * (0.6 + 0.55 * lum);
-      } else {
-        float l = lum * 1.7;
-        on = step(bayer4(dc) * 0.92 + 0.06, l) * step(0.12, l); // shadows stay clean black
-        ink = l > 0.55 ? C_HI : C_MID;
-        // Accent only on a few dots at the breaking edge of the open work.
-        ink = mix(ink, ACCENT, uActive * step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
-      }
+      float l = luma(sampleSrc((dc + 0.5) * uCell / uPlane)) * 1.7;
+      vec2 g = fract(px / uCell) * uCell;
+      float inDot = step(g.x, uCell - 2.0) * step(g.y, uCell - 2.0);
+      float on = step(bayer4(dc) * 0.92 + 0.06, l) * step(0.12, l); // shadows stay clean black
+      vec3 ink = l > 0.55 ? C_HI : C_MID;
+      // Accent only on a few dots at the breaking edge.
+      ink = mix(ink, ACCENT, step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
       color = mix(C_BG, ink, on * inDot);
     }
+    return color;
+  }
 
-    gl_FragColor = vec4(color, 1.0);
+  void main() {
+    vec2 aspect = vec2(uPlane.x / uPlane.y, 1.0);
+    float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0);
+    float open = smoothstep(0.0, 1.0, uActive);
+
+    // Edge warp, on every card: near the left / right edges the image refracts and stretches
+    // toward the edge, and the edge itself ripples. Both grow while the strip moves.
+    float W = min(uPlane.x * 0.5, 70.0);
+    float ex = min(vUv.x, 1.0 - vUv.x) * uPlane.x;  // px to the nearest side edge
+    float side = vUv.x < 0.5 ? -1.0 : 1.0;
+    float e = 1.0 - smoothstep(0.0, W, ex);
+    e *= e;
+    float wn = noise(vec2(vUv.y * uPlane.y / 70.0 + side * 9.0, uTime * 0.35));
+    vec2 uv = vUv;
+    uv.x -= side * e * (6.0 + 26.0 * sp) * (0.5 + wn) / uPlane.x;
+    uv.y += e * (wn - 0.5) * (6.0 + 18.0 * sp) / uPlane.y;
+    // Ripple: the edge is cut along a slowly moving noise line, a few px deep.
+    float rip = noise(vec2(vUv.y * uPlane.y / 46.0 + side * 3.0, uTime * 0.5 - side)) * (1.5 + 7.0 * sp);
+    float alpha = smoothstep(rip, rip + 1.2, ex);
+
+    vec2 px = uv * uPlane;
+    // Closed <-> open is a continuous crossfade, so a card coming into focus fades up from
+    // the dot grid instead of switching at a threshold.
+    vec3 color;
+    if (open < 0.001) color = closedLook(px);
+    else if (open > 0.999) color = openLook(uv, px, aspect);
+    else color = mix(closedLook(px), openLook(uv, px, aspect), open);
+
+    gl_FragColor = vec4(color * alpha, alpha);
   }
 `;
 
@@ -290,6 +309,10 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const program = new Program(gl, {
     vertex,
     fragment,
+    // Premultiplied output (the canvas is premultipliedAlpha): rippled edges blend onto the page.
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
     uniforms: {
       tMap: { value: textures[0]!.tex },
       tVideo: { value: videoTexture },
