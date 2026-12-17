@@ -1,0 +1,50 @@
+// @ts-check
+import { defineConfig, fontProviders } from 'astro/config';
+import sitemap from '@astrojs/sitemap';
+
+// Production URL used for canonical, hreflang, OG and the sitemap.
+// Change this when a custom domain is added.
+const SITE = 'https://get-to-know-me.vercel.app';
+
+export default defineConfig({
+  site: SITE,
+  output: 'static',
+  trailingSlash: 'ignore',
+  i18n: {
+    defaultLocale: 'en',
+    locales: ['en', 'vi'],
+    routing: { prefixDefaultLocale: false },
+  },
+  integrations: [
+    sitemap({
+      filter: (page) => !page.includes('/styleguide'),
+      i18n: { defaultLocale: 'en', locales: { en: 'en', vi: 'vi' } },
+    }),
+  ],
+  fonts: [
+    {
+      provider: fontProviders.fontsource(),
+      name: 'Inter Tight',
+      cssVariable: '--font-sans',
+      weights: ['300 700'],
+      styles: ['normal'],
+      subsets: ['latin', 'latin-ext', 'vietnamese'],
+      fallbacks: ['Arial', 'sans-serif'],
+    },
+    {
+      provider: fontProviders.fontsource(),
+      name: 'JetBrains Mono',
+      cssVariable: '--font-mono',
+      weights: ['400 500'],
+      styles: ['normal'],
+      subsets: ['latin', 'latin-ext', 'vietnamese'],
+      fallbacks: ['ui-monospace', 'monospace'],
+    },
+  ],
+  build: {
+    inlineStylesheets: 'always',
+  },
+  image: {
+    responsiveStyles: false,
+  },
+});
