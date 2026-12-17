@@ -80,6 +80,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
         </div>
 
         <div class="controls mono">
+          <span class="hint muted" aria-hidden="true">{t(lang, 'slider.hint')}</span>
           <span class="counter" aria-hidden="true">
             <span data-counter>{pad(1)}</span>
             <span class="muted"> / {pad(total)}</span>
@@ -252,6 +253,26 @@ const pad = (n: number) => String(n).padStart(2, '0');
   }
   .counter {
     font-variant-numeric: tabular-nums;
+  }
+  /* Shown until the first drag, scroll or arrow key in this session. */
+  .hint {
+    transition:
+      opacity var(--t-slow) var(--ease),
+      transform var(--t-slow) var(--ease);
+  }
+  .slider:global(.is-touched) .hint {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .slider:not(:global(.is-touched)) .hint {
+      animation: hint-pulse 2.4s var(--ease) 1.2s infinite;
+    }
+  }
+  @keyframes hint-pulse {
+    50% {
+      opacity: 0.45;
+    }
   }
   .views {
     display: flex;

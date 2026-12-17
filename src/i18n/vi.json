@@ -3,7 +3,7 @@
   "meta.works": "Dự án",
   "meta.worksDescription": "Toàn bộ dự án của sh0d: MV, CG, compositing và motion.",
   "meta.about": "Giới thiệu",
-  "meta.aboutDescription": "sh0d là VFX / 3D artist, làm việc với Blender và After Effects.",
+  "meta.aboutDescription": "Nguyễn Minh Tùng (sh0d), VFX / 3D artist ở Hà Nội, làm việc với Blender và After Effects.",
   "skip": "Đến nội dung chính",
   "nav.label": "Điều hướng chính",
   "nav.work": "Dự án",
@@ -34,7 +34,7 @@
   "work.original": "MV gốc",
   "work.credits": "Ê-kíp",
   "work.prev": "Trước",
-  "work.next": "Tiếp",
+  "work.next": "Dự án tiếp theo",
   "work.back": "Tất cả dự án",
   "work.clipLabel": "Đoạn clip từ {title}, không tiếng",
   "ba.before": "Plate",
@@ -44,7 +44,7 @@
   "reel.title": "Showreel",
   "reel.close": "Đóng",
   "about.title": "Giới thiệu",
-  "about.bio": "sh0d là VFX và 3D artist. Phần giới thiệu sẽ sớm được cập nhật.",
+  "about.bio": "Mình là Nguyễn Minh Tùng, làm việc với tên sh0d: VFX và 3D artist ở Hà Nội. Mình dựng môi trường CG trong Blender và composite vào MV, từ plate đến khung hình cuối.",
   "about.tools": "Công cụ",
   "about.pipeline": "Quy trình",
   "about.pipelineText": "Blender → EXR → After Effects, quản lý màu bằng ACEScg với OCIO.",
@@ -54,5 +54,10 @@
   "notfound.title": "Không tìm thấy trang",
   "notfound.text": "Trang này không tồn tại.",
   "notfound.home": "Về trang chủ",
-  "work.metaDescription": "{title} ({year}) — {role}, thực hiện bởi sh0d, VFX / 3D artist."
+  "work.metaDescription": "{title} ({year}) — {role}, thực hiện bởi sh0d, VFX / 3D artist.",
+  "about.languages": "Ngôn ngữ",
+  "about.languagesText": "Tiếng Việt (bản ngữ), tiếng Anh (C1)",
+  "about.based": "Nơi ở",
+  "about.portraitAlt": "Chân dung đen trắng của Nguyễn Minh Tùng, nhìn nghiêng",
+  "slider.hint": "Kéo hoặc cuộn"
 }

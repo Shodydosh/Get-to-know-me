@@ -4,6 +4,7 @@ import Filter from './Filter.astro';
 import { localePath, t, type Lang } from '../i18n/t';
 import { CATEGORIES } from '../content.config';
 import type { Work } from '../lib/works';
+import { workTransitionName } from '../lib/slider';
 
 interface Props {
   lang: Lang;
@@ -26,12 +27,14 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
   <ol class="index-list" role="list">
     {
       works.map((w, i) => (
-        <li class="row" data-cat={cats(w)} data-i={i}>
+        <li class="row reveal" data-cat={cats(w)} data-i={i}>
           <a href={localePath(lang, `/works/${w.slug}/`)}>
             <span class="row-num mono" aria-hidden="true">
               {String(i + 1).padStart(2, '0')}
             </span>
-            <span class="row-title">{w.title}</span>
+            <span class="row-title" style={`view-transition-name: ${workTransitionName(w.slug)}`}>
+              {w.title}
+            </span>
             <span class="row-meta mono muted">
               {w.data.year} · {w.data.category.join(', ')}
             </span>

@@ -1,9 +1,11 @@
 ---
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import { t, type Lang } from '../i18n/t';
-import { SITE, instagramUrl } from '../site';
+import { SITE, profiles } from '../site';
+import portrait from '../assets/portrait.png';
 
 interface Props {
   lang: Lang;
@@ -11,16 +13,52 @@ interface Props {
 const { lang } = Astro.props;
 const hasCv = existsSync(join(process.cwd(), 'public', 'cv.pdf'));
 const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
+const links = profiles();
+const site = Astro.site ?? new URL(Astro.url.origin);
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  mainEntity: {
+    '@type': 'Person',
+    name: SITE.realName,
+    alternateName: SITE.name,
+    jobTitle: SITE.role.en,
+    address: { '@type': 'PostalAddress', addressLocality: 'Hanoi', addressCountry: 'VN' },
+    image: new URL(portrait.src, site).href,
+    sameAs: links.map((l) => l.url),
+  },
+};
 ---
 
-<Base lang={lang} path="/about/" title={t(lang, 'meta.about')} description={t(lang, 'meta.aboutDescription')}>
+<Base
+  lang={lang}
+  path="/about/"
+  title={t(lang, 'meta.about')}
+  description={t(lang, 'meta.aboutDescription')}
+  jsonLd={jsonLd}
+>
   <div class="about container">
-    <h1 class="about-title">{t(lang, 'about.title')}</h1>
+    <h1 class="about-title reveal">{t(lang, 'about.title')}</h1>
 
-    <p class="about-bio">{t(lang, 'about.bio')}</p>
+    <div class="about-intro">
+      <figure class="portrait reveal">
+        <Image
+          src={portrait}
+          alt={t(lang, 'about.portraitAlt')}
+          widths={[480, 720]}
+          sizes="(min-width: 900px) 34vw, 100vw"
+          loading="eager"
+          fetchpriority="high"
+          format="webp"
+          quality={78}
+        />
+      </figure>
+      <p class="about-bio reveal">{t(lang, 'about.bio')}</p>
+    </div>
 
     <dl class="about-facts">
-      <div>
+      <div class="reveal">
         <dt class="mono muted">{t(lang, 'about.tools')}</dt>
         <dd>
           <ul role="list" class="tools">
@@ -28,19 +66,35 @@ const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
           </ul>
         </dd>
       </div>
-      <div>
+      <div class="reveal">
         <dt class="mono muted">{t(lang, 'about.pipeline')}</dt>
         <dd>{t(lang, 'about.pipelineText')}</dd>
       </div>
+      <div class="reveal">
+        <dt class="mono muted">{t(lang, 'about.based')}</dt>
+        <dd>{SITE.location[lang]}</dd>
+      </div>
+      <div class="reveal">
+        <dt class="mono muted">{t(lang, 'about.languages')}</dt>
+        <dd>{t(lang, 'about.languagesText')}</dd>
+      </div>
       {
-        (SITE.email || SITE.instagram || hasCv) && (
-          <div>
+        (SITE.email || links.length > 0 || hasCv) && (
+          <div class="reveal">
             <dt class="mono muted">{t(lang, 'about.contact')}</dt>
             <dd class="links">
-              {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
-              {SITE.instagram && <a href={instagramUrl(SITE.instagram)}>Instagram @{SITE.instagram}</a>}
+              {SITE.email && (
+                <a class="link-line" href={`mailto:${SITE.email}`}>
+                  {SITE.email}
+                </a>
+              )}
+              {links.map((l) => (
+                <a class="link-line" href={l.url} rel="me noopener" target="_blank">
+                  {l.label} <span aria-hidden="true">↗</span>
+                </a>
+              ))}
               {hasCv && (
-                <a href="/cv.pdf" download>
+                <a class="link-line" href="/cv.pdf" download>
                   {t(lang, 'about.cv')}
                 </a>
               )}
@@ -56,27 +110,57 @@ const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
   .about {
     padding-top: calc(var(--s-10) + var(--s-5));
     display: grid;
-    gap: var(--s-7);
+    gap: var(--s-8);
   }
   .about-title {
     font-size: var(--step-4);
   }
+  .about-intro {
+    display: grid;
+    gap: var(--s-7);
+    align-items: end;
+  }
+  @media (min-width: 900px) {
+    .about-intro {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: var(--s-9);
+    }
+  }
+  .portrait {
+    margin: 0;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background: var(--raised);
+    max-width: 560px;
+  }
+  .portrait :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 45% 40%;
+    filter: grayscale(1) contrast(1.05);
+  }
   .about-bio {
-    max-width: 28ch;
+    max-width: 30ch;
     font-size: var(--step-3);
     line-height: 1.2;
     letter-spacing: -0.02em;
     font-weight: 400;
+    text-wrap: pretty;
   }
   .about-facts {
     display: grid;
     gap: var(--s-6);
-    max-width: 960px;
   }
-  @media (min-width: 900px) {
+  @media (min-width: 700px) {
     .about-facts {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--s-7);
+    }
+  }
+  @media (min-width: 1100px) {
+    .about-facts {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
   }
   .about-facts dt {
@@ -94,6 +178,7 @@ const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
   }
   .links {
     display: grid;
+    justify-items: start;
     gap: var(--s-2);
   }
 </style>

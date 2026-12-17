@@ -3,7 +3,7 @@
   "meta.works": "Works",
   "meta.worksDescription": "Every project by sh0d: music videos, CG, compositing and motion.",
   "meta.about": "About",
-  "meta.aboutDescription": "sh0d is a VFX / 3D artist working in Blender and After Effects.",
+  "meta.aboutDescription": "Nguyen Minh Tung (sh0d), VFX / 3D artist in Hanoi working in Blender and After Effects.",
   "skip": "Skip to content",
   "nav.label": "Main",
   "nav.work": "Work",
@@ -34,7 +34,7 @@
   "work.original": "Original music video",
   "work.credits": "Credits",
   "work.prev": "Previous",
-  "work.next": "Next",
+  "work.next": "Next project",
   "work.back": "All works",
   "work.clipLabel": "Clip from {title}, muted",
   "ba.before": "Plate",
@@ -44,7 +44,7 @@
   "reel.title": "Showreel",
   "reel.close": "Close",
   "about.title": "About",
-  "about.bio": "sh0d is a VFX and 3D artist. Bio coming soon.",
+  "about.bio": "I’m Nguyen Minh Tung, working as sh0d: a VFX and 3D artist in Hanoi. I build CG environments in Blender and composite them into music videos, from plate to final frame.",
   "about.tools": "Tools",
   "about.pipeline": "Pipeline",
   "about.pipelineText": "Blender → EXR → After Effects, colour-managed in ACEScg with OCIO.",
@@ -54,5 +54,10 @@
   "notfound.title": "Page not found",
   "notfound.text": "This page doesn’t exist.",
   "notfound.home": "Back to home",
-  "work.metaDescription": "{title} ({year}) — {role} by sh0d, VFX / 3D artist."
+  "work.metaDescription": "{title} ({year}) — {role} by sh0d, VFX / 3D artist.",
+  "about.languages": "Languages",
+  "about.languagesText": "Vietnamese (native), English (C1)",
+  "about.based": "Based in",
+  "about.portraitAlt": "Black-and-white portrait of Nguyen Minh Tung in profile",
+  "slider.hint": "Drag or scroll"
 }

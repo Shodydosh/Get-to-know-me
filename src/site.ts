@@ -4,9 +4,17 @@
  */
 export const SITE = {
   name: 'sh0d',
+  /** Legal name, from the old site (v1-cra). Shown on About and in structured data. */
+  realName: 'Nguyen Minh Tung',
   role: { en: 'VFX / 3D Artist', vi: 'VFX / 3D Artist' },
+  location: { en: 'Hanoi, Vietnam', vi: 'Hà Nội, Việt Nam' },
   email: '',
   instagram: '', // handle without @
+  /** Other profiles, carried over from the old site. Shown on About and in the footer. */
+  socials: [
+    { label: 'LinkedIn', url: 'https://www.linkedin.com/in/tungnguyen252/' },
+    { label: 'Facebook', url: 'https://www.facebook.com/shodydosh/' },
+  ],
   /** sh0d's showreel on YouTube (can be unlisted). Opens full-screen from "Reel". */
   showreel: '',
   available: true,
@@ -14,3 +22,9 @@ export const SITE = {
 
 export const instagramUrl = (handle: string) =>
   `https://www.instagram.com/${handle.replace(/^@/, '')}/`;
+
+/** Every public profile, in display order, for links and schema.org `sameAs`. */
+export const profiles = (): { label: string; url: string }[] => [
+  ...(SITE.instagram ? [{ label: 'Instagram', url: instagramUrl(SITE.instagram) }] : []),
+  ...SITE.socials,
+];

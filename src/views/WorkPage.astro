@@ -8,6 +8,7 @@ import LiteYouTube from '../components/LiteYouTube.astro';
 import Credits from '../components/Credits.astro';
 import { localePath, t, type Lang } from '../i18n/t';
 import { handleUrl, type Work } from '../lib/works';
+import { workTransitionName } from '../lib/slider';
 import { SITE } from '../site';
 
 interface Props {
@@ -55,7 +56,7 @@ const jsonLd = {
   <article class="work">
     <header class="work-head container">
       <p class="mono muted"><a href={localePath(lang, '/works/')}>← {t(lang, 'work.back')}</a></p>
-      <h1 class="work-title">{work.title}</h1>
+      <h1 class="work-title" style={`view-transition-name: ${workTransitionName(work.slug)}`}>{work.title}</h1>
     </header>
 
     <div class="work-clip container">
@@ -68,7 +69,7 @@ const jsonLd = {
       />
     </div>
 
-    <div class="work-body container">
+    <div class="work-body container reveal">
       <dl class="work-meta">
         {
           meta.map((m) => (
@@ -100,6 +101,7 @@ const jsonLd = {
                 widths={[640, 1024, 1600, 2400]}
                 sizes="(min-width: 900px) 50vw, 100vw"
                 loading="lazy"
+                class="reveal"
               />
             ))}
           </div>
@@ -113,7 +115,7 @@ const jsonLd = {
           <h2 id="breakdown" class="mono muted">
             {t(lang, 'work.breakdown')}
           </h2>
-          <div class="breakdowns">
+          <div class="breakdowns reveal">
             {work.breakdown.map((b) => (
               <BeforeAfter before={b.before} after={b.after} label={b.label} lang={lang} />
             ))}
@@ -128,7 +130,7 @@ const jsonLd = {
           <h2 id="original" class="mono muted">
             {d.youtube ? t(lang, 'work.original') : t(lang, 'work.credits')}
           </h2>
-          <div class="original-grid">
+          <div class="original-grid reveal">
             {d.youtube && <LiteYouTube url={d.youtube} title={work.title} lang={lang} />}
             {d.credits.length > 0 && <Credits credits={d.credits} />}
           </div>
@@ -136,14 +138,23 @@ const jsonLd = {
       )
     }
 
-    <nav class="work-pager container mono" aria-label={t(lang, 'work.back')}>
-      <a href={localePath(lang, `/works/${prev.slug}/`)} rel="prev">
-        <span class="muted">← {t(lang, 'work.prev')}</span>
-        <span class="pager-title">{prev.title}</span>
-      </a>
-      <a href={localePath(lang, `/works/${next.slug}/`)} rel="next" class="next">
-        <span class="muted">{t(lang, 'work.next')} →</span>
+    <nav class="work-pager container" aria-label={t(lang, 'work.back')}>
+      <a class="pager-next reveal" href={localePath(lang, `/works/${next.slug}/`)} rel="next">
+        <Image
+          class="pager-cover"
+          src={next.data.cover}
+          alt=""
+          widths={[960, 1600]}
+          sizes="100vw"
+          format="webp"
+          quality={70}
+          loading="lazy"
+        />
+        <span class="mono muted">{t(lang, 'work.next')} →</span>
         <span class="pager-title">{next.title}</span>
+      </a>
+      <a class="pager-prev mono muted" href={localePath(lang, `/works/${prev.slug}/`)} rel="prev">
+        ← {t(lang, 'work.prev')}: {prev.title}
       </a>
     </nav>
   </article>
@@ -241,24 +252,56 @@ const jsonLd = {
   }
 
   .work-pager {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--s-5);
-    margin-top: var(--s-9);
-  }
-  .work-pager a {
     display: grid;
-    gap: var(--s-2);
-    text-decoration: none;
+    gap: var(--s-5);
+    margin-top: var(--s-10);
   }
-  .work-pager .next {
-    text-align: right;
+  .pager-next {
+    position: relative;
+    display: grid;
+    align-content: end;
+    gap: var(--s-3);
+    min-height: clamp(220px, 38vw, 460px);
+    padding: var(--s-6);
+    overflow: hidden;
+    isolation: isolate;
+    text-decoration: none;
+    border-top: 1px solid var(--line);
+  }
+  /* The next cover sits dark behind the title and opens up on hover or focus. */
+  .pager-next :global(.pager-cover) {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.18;
+    transform: scale(1.04);
+    transition:
+      opacity var(--t-slow) var(--ease),
+      transform var(--t-slow) var(--ease);
+  }
+  .pager-next::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(to top, rgb(11 11 12 / 0.85), transparent 70%);
+  }
+  .pager-next:is(:hover, :focus-visible) :global(.pager-cover) {
+    opacity: 0.6;
+    transform: scale(1);
   }
   .pager-title {
-    font-family: var(--sans);
-    text-transform: none;
+    font-size: var(--step-4);
+    font-weight: 500;
     letter-spacing: var(--tracking-display);
-    font-size: var(--step-2);
+    line-height: 1.05;
     color: var(--text);
+  }
+  .pager-prev {
+    justify-self: start;
+    text-decoration: none;
   }
 </style>

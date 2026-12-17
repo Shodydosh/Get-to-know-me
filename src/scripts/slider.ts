@@ -5,7 +5,7 @@
  * Scroll, drag, swipe and arrow keys move it; it snaps to the nearest work after 300 ms idle.
  */
 import { Renderer, Camera, Transform, Plane, Program, Mesh, Texture } from 'ogl';
-import type { SliderItem } from '../lib/slider';
+import { workTransitionName, type SliderItem } from '../lib/slider';
 
 type View = 'focus' | 'gallery';
 
@@ -279,9 +279,22 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
   };
 
   // ---------------- input ----------------
+  // The "drag or scroll" hint goes away after the first real interaction, for the session.
+  const touched = () => {
+    if (root.classList.contains('is-touched')) return;
+    root.classList.add('is-touched');
+    try {
+      sessionStorage.setItem('sh0d:touched', '1');
+    } catch {}
+  };
+  try {
+    if (sessionStorage.getItem('sh0d:touched')) root.classList.add('is-touched');
+  } catch {}
+
   const nudge = (delta: number) => {
     target += delta;
     lastInput = performance.now();
+    touched();
   };
 
   stage.addEventListener(
@@ -303,7 +316,13 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener('pointermove', (e) => {
-    if (dragX === null) return;
+    if (dragX === null) {
+      // Pointer over the centred card opens it; anywhere else drags.
+      const h = hit(e);
+      stage.style.cursor = h && Math.abs(h.d) < 0.5 ? 'pointer' : 'grab';
+      return;
+    }
+    stage.style.cursor = 'grabbing';
     const dx = e.clientX - dragX;
     dragX = e.clientX;
     dragMoved += Math.abs(dx);
@@ -315,23 +334,43 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
     dragX = null;
     if (dragMoved < 6) click(e);
   };
-  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointerup', (e) => {
+    stage.style.cursor = '';
+    endDrag(e);
+  });
   stage.addEventListener('pointercancel', () => (dragX = null));
 
-  const click = (e: PointerEvent) => {
+  /** The card under the pointer, with its distance from the centre in slots. */
+  const hit = (e: PointerEvent) => {
     const rect = stage.getBoundingClientRect();
     const px = e.clientX - rect.left - width / 2;
     const py = rect.top + height / 2 - e.clientY;
     for (let i = 0; i < N; i++) {
       const d = offset(i, current);
       const p = place(d);
-      if (Math.abs(px - p.x) <= p.w / 2 && Math.abs(py) <= p.h / 2) {
-        if (Math.abs(d) < 0.5) location.href = items[i % n]!.href;
-        else nudge(d);
-        return;
-      }
+      if (Math.abs(px - p.x) <= p.w / 2 && Math.abs(py) <= p.h / 2) return { i, d };
     }
+    return null;
   };
+
+  const click = (e: PointerEvent) => {
+    const h = hit(e);
+    if (!h) return;
+    if (Math.abs(h.d) < 0.5) location.href = items[h.i % n]!.href;
+    else nudge(h.d);
+  };
+
+  // Cross-document view transition: the caption title morphs into the project's
+  // heading, which carries the same view-transition-name.
+  addEventListener('pageswap', (e: Event) => {
+    const ev = e as Event & { viewTransition?: unknown; activation?: { entry?: { url?: string } } };
+    const to = ev.activation?.entry?.url;
+    if (!ev.viewTransition || !to) return;
+    const it = items[activeIndex];
+    if (it && new URL(to).pathname === new URL(it.href, location.href).pathname) {
+      captionTitle.style.viewTransitionName = workTransitionName(it.href);
+    }
+  });
 
   // Arrow keys anywhere on Home (except in form fields and the reel dialog).
   addEventListener('keydown', (e) => {
@@ -339,9 +378,11 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
     if (e.key === 'ArrowRight') {
       target = Math.round(target) + 1;
       lastInput = performance.now();
+      touched();
     } else if (e.key === 'ArrowLeft') {
       target = Math.round(target) - 1;
       lastInput = performance.now();
+      touched();
     }
   });
 
