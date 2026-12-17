@@ -273,14 +273,18 @@ button {
   background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.55) 100%);
 }
 
-/* Scramble labels lean into a (synthetic) italic on hover / focus: a skew rather than an
-   italic font file, so it costs no download and can ease in. */
-[data-scramble] {
+/* Scramble labels lean into a (synthetic) italic on hover / focus, one letter after another:
+   a small skew per letter rather than an italic font file, so it costs no download. */
+.sc-letters {
   display: inline-block;
-  transform-origin: 0 100%;
-  transition: transform var(--t-mid) var(--ease);
 }
-:is(a, button):is(:hover, :focus-visible) [data-scramble],
-[data-scramble]:hover {
-  transform: skewX(-12deg);
+.sc-ch {
+  display: inline-block;
+  white-space: pre;
+  transform-origin: 50% 100%;
+  transition: transform 220ms var(--ease) calc(var(--i, 0) * 22ms);
+}
+:is(a, button):is(:hover, :focus-visible) .sc-ch,
+[data-scramble]:hover .sc-ch {
+  transform: skewX(-8deg);
 }
