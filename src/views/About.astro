@@ -1,4 +1,9 @@
 ---
+/**
+ * About, as a poster (ref: Swiss concert poster): a heavy title row (handle left, name right),
+ * one wide image band (the portrait, dithered; the photo resolves on hover / scroll), then
+ * columns of small type with "Label:" / value pairs.
+ */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Image } from 'astro:assets';
@@ -6,6 +11,7 @@ import Base from '../layouts/Base.astro';
 import { t, type Lang } from '../i18n/t';
 import { SITE, profiles } from '../site';
 import portrait from '../assets/portrait.png';
+import { BAND } from '../pages/dither/about-band.png';
 
 interface Props {
   lang: Lang;
@@ -14,9 +20,9 @@ const { lang } = Astro.props;
 const hasCv = existsSync(join(process.cwd(), 'public', 'cv.pdf'));
 const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
 const links = profiles();
-// Face crop of the 900 × 900 portrait, 4 : 5 (see /dither/about-portrait.png). The photo
-// below is scaled to the same crop, so the dither and the photo line up when they crossfade.
 const site = Astro.site ?? new URL(Astro.url.origin);
+// The photo shows the same crop as the dither band: object-position y in % of the free space.
+const bandY = `${((BAND.top / (900 - BAND.height)) * 100).toFixed(2)}%`;
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -40,136 +46,142 @@ const jsonLd = {
   description={t(lang, 'meta.aboutDescription')}
   jsonLd={jsonLd}
 >
-  <div class="about container">
-    <h1 class="about-title reveal">{t(lang, 'about.title')}</h1>
+  <article class="poster container">
+    <header class="p-head">
+      <span class="p-id" aria-hidden="true">{SITE.name}</span>
+      <h1 class="p-title">
+        <span class="sr-only">{t(lang, 'about.title')}: </span>
+        {SITE.realName}
+      </h1>
+    </header>
 
-    <div class="about-intro">
-      <figure class="portrait reveal">
-        <img class="dither" src="/dither/about-portrait.png" alt="" aria-hidden="true" width="1040" height="1300" decoding="async" />
-        <Image
-          src={portrait}
-          alt={t(lang, 'about.portraitAlt')}
-          widths={[480, 720, 900]}
-          sizes="(min-width: 900px) 34vw, 100vw"
-          loading="lazy"
-          format="webp"
-          quality={78}
-        />
-      </figure>
-      <p class="about-bio reveal">{t(lang, 'about.bio')}</p>
-    </div>
+    <figure class="band">
+      <img class="dither" src="/dither/about-band.png" alt="" aria-hidden="true" width="1800" height="540" decoding="async" />
+      <Image
+        src={portrait}
+        alt={t(lang, 'about.portraitAlt')}
+        widths={[960, 1440, 1800]}
+        sizes="100vw"
+        loading="lazy"
+        format="webp"
+        quality={78}
+        style={`object-position: 50% ${bandY}`}
+      />
+    </figure>
 
-    <dl class="about-facts">
-      <div class="reveal">
-        <dt class="mono muted">{t(lang, 'about.tools')}</dt>
+    <div class="p-foot">
+      <p class="p-bio">{t(lang, 'about.bio')}</p>
+
+      <dl class="p-pairs">
+        <dt>{t(lang, 'about.based')}:</dt>
+        <dd>{SITE.location[lang]}</dd>
+        <dt>{t(lang, 'about.languages')}:</dt>
+        <dd>{t(lang, 'about.languagesText')}</dd>
+        <dt>{t(lang, 'about.pipeline')}:</dt>
+        <dd>{t(lang, 'about.pipelineText')}</dd>
+      </dl>
+
+      <dl class="p-pairs">
+        <dt>{t(lang, 'about.tools')}:</dt>
         <dd>
           <ul role="list" class="tools">
             {tools.map((tool) => <li>{tool}</li>)}
           </ul>
         </dd>
-      </div>
-      <div class="reveal">
-        <dt class="mono muted">{t(lang, 'about.pipeline')}</dt>
-        <dd>{t(lang, 'about.pipelineText')}</dd>
-      </div>
-      <div class="reveal">
-        <dt class="mono muted">{t(lang, 'about.based')}</dt>
-        <dd>{SITE.location[lang]}</dd>
-      </div>
-      <div class="reveal">
-        <dt class="mono muted">{t(lang, 'about.languages')}</dt>
-        <dd>{t(lang, 'about.languagesText')}</dd>
-      </div>
+      </dl>
+
       {
         (SITE.email || links.length > 0 || hasCv) && (
-          <div class="reveal">
-            <dt class="mono muted">{t(lang, 'about.contact')}</dt>
+          <dl class="p-pairs">
+            <dt>{t(lang, 'about.contact')}:</dt>
             <dd class="links">
-              {SITE.email && (
-                <a class="link-line" href={`mailto:${SITE.email}`}>
-                  {SITE.email}
-                </a>
-              )}
+              {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
               {links.map((l) => (
-                <a class="link-line" href={l.url} rel="me noopener" target="_blank">
+                <a href={l.url} rel="me noopener" target="_blank">
                   {l.label} <span aria-hidden="true">↗</span>
                 </a>
               ))}
               {hasCv && (
-                <a class="link-line" href="/cv.pdf" download>
+                <a href="/cv.pdf" download>
                   {t(lang, 'about.cv')}
                 </a>
               )}
             </dd>
-          </div>
+          </dl>
         )
       }
-    </dl>
-  </div>
+    </div>
+  </article>
 </Base>
 
 <style>
-  .about {
-    padding-top: calc(var(--s-10) + var(--s-5));
+  .poster {
+    min-height: 100svh;
+    padding-top: calc(var(--edge) + 4.25rem);
+    padding-bottom: var(--s-7);
     display: grid;
-    gap: var(--s-8);
+    grid-template-rows: auto 1fr auto;
+    gap: var(--s-6);
   }
-  .about-title {
-    font-size: var(--step-4);
-  }
-  .about-intro {
+
+  /* SH0D          NGUYEN MINH TUNG — heavy, uppercase, filling the row. */
+  .p-head {
     display: grid;
-    gap: var(--s-7);
+    grid-template-columns: 3fr 9fr;
+    gap: var(--s-5);
     align-items: end;
+    --p-size: clamp(2.5rem, 6.4vw, 7rem);
   }
-  @media (min-width: 900px) {
-    .about-intro {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-      gap: var(--s-9);
-    }
+  .p-id,
+  .p-title {
+    margin: 0;
+    font-size: var(--p-size);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+    line-height: 0.86;
   }
-  /* Dot-matrix dither by default; the photo resolves on hover,
-     or as the figure scrolls to the middle of the screen on touch devices. */
-  .portrait {
+  .p-title {
+    text-wrap: balance;
+  }
+
+  /* The image band: wide, dithered; the photo resolves on hover (or mid-screen on touch). */
+  .band {
     position: relative;
     margin: 0;
-    aspect-ratio: 4 / 5;
+    align-self: center;
+    aspect-ratio: 10 / 3;
     overflow: hidden;
     background: var(--bg);
-    max-width: 520px;
   }
-  .portrait .dither {
+  .band .dither,
+  .band :global(img:not(.dither)) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+  .band .dither {
+    image-rendering: pixelated;
     transition: opacity var(--t-slow) var(--ease);
   }
-  .portrait :global(img:not(.dither)) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+  .band :global(img:not(.dither)) {
     object-fit: cover;
-    object-position: 50% 50%;
-    /* 720 px of the 900 px photo show in the box; the dither crop is 560 px wide */
-    transform: scale(1.2857);
-    transform-origin: 50% 46.7%;
     filter: grayscale(1) contrast(1.05);
     opacity: 0;
     transition: opacity var(--t-slow) var(--ease);
   }
   @media (hover: hover) {
-    .portrait:hover :global(img:not(.dither)) {
+    .band:hover :global(img:not(.dither)) {
       opacity: 1;
     }
-    .portrait:hover .dither {
+    .band:hover .dither {
       opacity: 0;
     }
   }
   @media (hover: none) and (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
-      .portrait :global(img:not(.dither)) {
+      .band :global(img:not(.dither)) {
         animation: photo-in linear both;
         animation-timeline: view();
         animation-range: contain 30% contain 70%;
@@ -181,45 +193,77 @@ const jsonLd = {
       opacity: 1;
     }
   }
-  .about-bio {
-    max-width: 30ch;
-    font-size: var(--step-3);
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-    font-weight: 400;
-    text-wrap: pretty;
-  }
-  .about-facts {
+
+  /* Columns of small type: bio, then "Label:" / value pairs. */
+  .p-foot {
     display: grid;
-    gap: var(--s-6);
+    gap: var(--s-6) var(--s-5);
+    font-size: var(--step-0);
+    line-height: 1.35;
+    align-items: start;
   }
   @media (min-width: 700px) {
-    .about-facts {
+    .p-foot {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--s-7);
     }
   }
   @media (min-width: 1100px) {
-    .about-facts {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+    .p-foot {
+      grid-template-columns: 3fr 4fr 2fr 3fr;
     }
   }
-  .about-facts dt {
-    margin-bottom: var(--s-3);
-    padding-bottom: var(--s-2);
-    border-bottom: 1px solid var(--line);
+  .p-bio {
+    margin: 0;
+    max-width: 34ch;
+    text-wrap: pretty;
   }
-  .about-facts dd {
+  .p-pairs {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px var(--s-4);
+    margin: 0;
+  }
+  .p-pairs dt {
+    color: var(--muted);
+  }
+  .p-pairs dd {
     margin: 0;
   }
   .tools {
     margin: 0;
-    display: grid;
-    gap: var(--s-1);
+    padding: 0;
+    list-style: none;
   }
   .links {
     display: grid;
     justify-items: start;
-    gap: var(--s-2);
+  }
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px; /* WCAG 2.5.8 target size */
+    text-decoration: none;
+  }
+  @media (hover: hover) {
+    .links a:hover {
+      color: var(--accent);
+    }
+  }
+
+  @media (max-width: 639px) {
+    .p-head {
+      grid-template-columns: 1fr;
+      gap: var(--s-2);
+      --p-size: clamp(2.25rem, 11vw, 3.5rem);
+    }
+    .band {
+      aspect-ratio: 16 / 9;
+    }
+    .p-pairs {
+      grid-template-columns: 1fr;
+    }
+    .p-pairs dd + dt {
+      margin-top: var(--s-2);
+    }
   }
 </style>
