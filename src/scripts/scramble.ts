@@ -1,11 +1,13 @@
 /**
  * Terminal-style text scramble on hover / focus (refs: TRACE, AIBK).
- * Any element with [data-scramble] and plain-text content: glyphs cycle, then resolve
- * left to right in ~360 ms. Skipped under reduced motion; the accessible name never changes
+ * Any element with [data-scramble] and plain-text content: a short run of 2-3 glyphs sweeps
+ * left to right in ~300 ms; the rest of the text stays readable. Skipped under reduced motion; the accessible name never changes
  * because the original text is kept in aria-label while it runs.
  */
-const GLYPHS = '!<>-_\\/[]{}=+*^?#%@$';
-const DURATION = 360;
+const GLYPHS = '_-/:.';
+const DURATION = 300;
+const RUN_MAX = 3; // glyphs scrambled at once (fewer on short words)
+const SWAP = 60; // ms between glyph changes
 
 function scramble(el: HTMLElement) {
   if (el.dataset.scrambling) return;
@@ -18,14 +20,20 @@ function scramble(el: HTMLElement) {
   el.style.minWidth = `${el.getBoundingClientRect().width}px`;
 
   const start = performance.now();
+  const RUN = Math.min(RUN_MAX, Math.max(1, Math.round(text.length / 3)));
+  let lastSwap = -SWAP;
   const step = (now: number) => {
     const p = Math.min((now - start) / DURATION, 1);
-    const fixed = Math.floor(p * text.length);
-    let out = text.slice(0, fixed);
-    for (let i = fixed; i < text.length; i++) {
-      out += text[i] === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    if (now - lastSwap >= SWAP || p >= 1) {
+      lastSwap = now;
+      const head = Math.floor(p * (text.length + RUN));
+      let out = '';
+      for (let i = 0; i < text.length; i++) {
+        const inRun = i < head && i >= head - RUN && text[i] !== ' ';
+        out += inRun ? GLYPHS[(Math.random() * GLYPHS.length) | 0] : text[i];
+      }
+      el.textContent = out;
     }
-    el.textContent = out;
     if (p < 1) requestAnimationFrame(step);
     else {
       el.textContent = text;

@@ -113,14 +113,19 @@ const fragment = /* glsl */ `
     float B = uCell * 2.0;
     vec2 blk = floor(px / B);
     vec2 blkUv = (blk + 0.5) * B / uPlane;
-    float wf = warped(blkUv * aspect * 2.4, uTime);
     float amount = abs(uVelocity) * 3.2;
-    float lead = uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x;
-    float depth = (amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28;
+    float depth = -1.0;
+    // The fronts only exist above amount 0.1: at rest, skip the costly warped fBm entirely.
+    if (amount > 0.1) {
+      float wf = warped(blkUv * aspect * 2.4, uTime);
+      float lead = uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x;
+      depth = (amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28;
+    }
     // Hover lens: small and gentle. Mostly pixel blocks, a few dots only at its core.
-    if (uHover > 0.01) {
-      float r = 90.0 * uHover * (0.85 + 0.25 * warped(blkUv * aspect * 4.0 + 3.0, uTime * 0.3));
-      float ld = length((blk + 0.5) * B - uMouse);
+    // Evaluated only near the pointer (its radius never exceeds 99 px).
+    float ld = length((blk + 0.5) * B - uMouse);
+    if (uHover > 0.01 && ld < 99.0 * uHover) {
+      float r = 90.0 * uHover * (0.85 + 0.25 * fbm(blkUv * aspect * 4.0 + 3.0 + uTime * 0.1));
       depth = max(depth, 0.5 * smoothstep(0.0, 1.0, (r - ld) / (r * 0.7)));
     }
     float z = clamp(depth, 0.0, 1.0);
@@ -390,6 +395,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   let dragVel = 0; // cards per frame while dragging, for the throw on release
   let hover = 0; // dither lens under the pointer on the active card
   let hoverTarget = 0;
+  let lastMove = 0; // last pointer move over the open card (the lens follows it at full rate)
   const mouse: [number, number] = [0, 0];
   let lastInput = 0;
   let activeIndex = -1;
@@ -538,6 +544,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       if (onActive && h) {
         const p = place(h.d);
         const rect = stage.getBoundingClientRect();
+        lastMove = performance.now();
         mouse[0] = e.clientX - rect.left - width / 2 - (p.x - p.w / 2);
         mouse[1] = rect.top + height / 2 - e.clientY - L.y + p.h / 2;
       }
@@ -652,6 +659,11 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   // ---------------- loop ----------------
   let last = performance.now();
+  let lastRender = 0;
+  // Adaptive resolution: if frames run long while moving, lower the DPR (down to 1).
+  let dpr = renderer.dpr;
+  let slowAcc = 0;
+  let slowN = 0;
 
   const frame = (now: number) => {
     if (!running) return;
@@ -727,7 +739,27 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     u.uVelocity!.value = velocity;
     if (videoReady) u.uVideo!.value = [video.videoWidth || 1280, video.videoHeight || 720];
 
-    renderer.render({ scene, camera });
+    // At rest (nothing moving, no lens or view change) the only motion is the slow slice
+    // drift and the 25 fps clip, so ~30 fps is enough and halves the GPU load.
+    const settled =
+      dragX === null && speed === 0 && !viewStart && Math.abs(hover - hoverTarget) < 0.01 &&
+      Math.abs(velocity) < 0.002 && !(hover > 0.01 && now - lastMove < 250);
+    if (!settled || now - lastRender > 30) {
+      renderer.render({ scene, camera });
+      lastRender = now;
+    }
+    if (!settled) {
+      slowAcc += dt;
+      if (++slowN === 90) {
+        if (slowAcc / slowN > 1.35 && dpr > 1) {
+          dpr = Math.max(1, dpr - 0.25);
+          renderer.dpr = dpr;
+          resize();
+        }
+        slowAcc = 0;
+        slowN = 0;
+      }
+    }
     requestAnimationFrame(frame);
   };
 
