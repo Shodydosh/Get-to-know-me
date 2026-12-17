@@ -113,13 +113,13 @@ const fragment = /* glsl */ `
     float B = uCell * 2.0;
     vec2 blk = floor(px / B);
     vec2 blkUv = (blk + 0.5) * B / uPlane;
-    float amount = abs(uVelocity) * 3.2;
+    float amount = min(abs(uVelocity) * 2.0, 0.75);
     float depth = -1.0;
     // The fronts only exist above amount 0.1: at rest, skip the costly warped fBm entirely.
     if (amount > 0.1) {
       float wf = warped(blkUv * aspect * 2.4, uTime);
       float lead = uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x;
-      depth = (amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28;
+      depth = min((amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28, 0.55);
     }
     // Hover lens: small and gentle. Mostly pixel blocks, a few dots only at its core.
     // Evaluated only near the pointer (its radius never exceeds 99 px).
@@ -137,8 +137,8 @@ const fragment = /* glsl */ `
       // Pixel sort while moving: some 2 px rows smear into sorted streaks behind the motion.
       float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0);
       float row = floor(px.y / 2.0);
-      if (sp > 0.05 && z < 0.75 && hash(vec2(row, 9.1)) < 0.14 * sp) {
-        float L = 40.0 + 180.0 * hash(vec2(row, 3.3)) * sp;
+      if (sp > 0.05 && z < 0.75 && hash(vec2(row, 9.1)) < 0.05 * sp) {
+        float L = 30.0 + 80.0 * hash(vec2(row, 3.3)) * sp;
         float dir = uVelocity >= 0.0 ? -1.0 : 1.0;
         float off = hash(vec2(row, 5.7)) * L;
         float x = px.x * dir + off;
@@ -178,10 +178,10 @@ const fragment = /* glsl */ `
     e *= e;
     float wn = noise(vec2(vUv.y * uPlane.y / 70.0 + side * 9.0, uTime * 0.35));
     vec2 uv = vUv;
-    uv.x -= side * e * (6.0 + 26.0 * sp) * (0.5 + wn) / uPlane.x;
-    uv.y += e * (wn - 0.5) * (6.0 + 18.0 * sp) / uPlane.y;
+    uv.x -= side * e * (6.0 + 12.0 * sp) * (0.5 + wn) / uPlane.x;
+    uv.y += e * (wn - 0.5) * (6.0 + 8.0 * sp) / uPlane.y;
     // Ripple: the edge is cut along a slowly moving noise line, a few px deep.
-    float rip = noise(vec2(vUv.y * uPlane.y / 46.0 + side * 3.0, uTime * 0.5 - side)) * (1.5 + 7.0 * sp);
+    float rip = noise(vec2(vUv.y * uPlane.y / 46.0 + side * 3.0, uTime * 0.5 - side)) * (1.5 + 3.0 * sp);
     float alpha = smoothstep(rip, rip + 1.2, ex);
 
     vec2 px = uv * uPlane;
