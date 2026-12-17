@@ -53,5 +53,6 @@
   "footer.rights": "© {year} sh0d",
   "notfound.title": "Không tìm thấy trang",
   "notfound.text": "Trang này không tồn tại.",
-  "notfound.home": "Về trang chủ"
+  "notfound.home": "Về trang chủ",
+  "work.metaDescription": "{title} ({year}) — {role}, thực hiện bởi sh0d, VFX / 3D artist."
 }

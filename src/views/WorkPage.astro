@@ -21,6 +21,10 @@ const d = work.data;
 const { Content } = await render(lang === 'vi' && work.viEntry ? work.viEntry : work.entry);
 const og = await getImage({ src: d.cover, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
 const path = `/works/${work.slug}/`;
+// Unique fallback so works without a summary don't share the site description.
+const description =
+  work.summary ||
+  t(lang, 'work.metaDescription', { title: work.title, year: String(d.year), role: d.role.join(', ') });
 const site = Astro.site ?? new URL(Astro.url.origin);
 
 const meta = [
@@ -43,11 +47,11 @@ const jsonLd = {
   image: new URL(og.src, site).href,
   genre: d.category,
   creator: { '@type': 'Person', name: SITE.name },
-  ...(work.summary ? { description: work.summary } : {}),
+  description,
 };
 ---
 
-<Base lang={lang} path={path} title={work.title} description={work.summary} ogImage={og.src} jsonLd={jsonLd}>
+<Base lang={lang} path={path} title={work.title} description={description} ogImage={og.src} jsonLd={jsonLd}>
   <article class="work">
     <header class="work-head container">
       <p class="mono muted"><a href={localePath(lang, '/works/')}>← {t(lang, 'work.back')}</a></p>

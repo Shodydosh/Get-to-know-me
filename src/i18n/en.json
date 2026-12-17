@@ -53,5 +53,6 @@
   "footer.rights": "© {year} sh0d",
   "notfound.title": "Page not found",
   "notfound.text": "This page doesn’t exist.",
-  "notfound.home": "Back to home"
+  "notfound.home": "Back to home",
+  "work.metaDescription": "{title} ({year}) — {role} by sh0d, VFX / 3D artist."
 }
