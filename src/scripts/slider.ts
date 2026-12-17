@@ -14,10 +14,17 @@ const vertex = /* glsl */ `
   attribute vec2 uv;
   uniform mat4 modelViewMatrix;
   uniform mat4 projectionMatrix;
+  uniform float uHalfW;  // half the stage width, px
+  uniform float uRowY;   // centre line of the strip, px
+  uniform float uBend;   // how much taller the strip gets at the screen edges
   varying vec2 vUv;
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // Curved strip (concave screen): the further from the centre, the taller.
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    float t = clamp(mv.x / uHalfW, -1.4, 1.4);
+    mv.y = uRowY + (mv.y - uRowY) * (1.0 + uBend * t * t);
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
@@ -238,7 +245,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const camera = new Camera(gl, { left: -1, right: 1, top: 1, bottom: -1, near: 0.1, far: 10 });
   camera.position.z = 1;
   const scene = new Transform();
-  const geometry = new Plane(gl, { widthSegments: 1, heightSegments: 1 });
+  const geometry = new Plane(gl, { widthSegments: 32, heightSegments: 1 });
 
   // One shared video element plays sh0d's clip on the active work.
   const video = document.createElement('video');
@@ -327,6 +334,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       uCell: { value: 5 },
       uMouse: { value: [0, 0] },
       uHover: { value: 0 },
+      uHalfW: { value: 1 },
+      uRowY: { value: 0 },
+      uBend: { value: 0.2 },
     },
   });
   const u = program.uniforms;
@@ -414,6 +424,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     camera.top = height / 2;
     camera.bottom = -height / 2;
     camera.orthographic();
+    u.uHalfW!.value = width / 2;
+    u.uBend!.value = narrow() ? 0.1 : 0.2;
     L = layout();
     tagLayer.style.setProperty('--tag-max', `${Math.max(0, L.rowH - 24)}px`);
   };
@@ -689,6 +701,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       const p = place(d);
       card.mesh.position.x = p.x;
       card.mesh.position.y = L.y;
+      u.uRowY!.value = L.y;
       card.mesh.scale.set(p.w, p.h, 1);
       card.mesh.visible = Math.abs(p.x) - p.w / 2 < width / 2 + 20;
       card.active = Math.max(viewMix, 1 - clamp(Math.abs(d) * 2, 0, 1));
