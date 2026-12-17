@@ -106,7 +106,8 @@ function glyphAtlas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = size * GLYPH_COUNT;
   c.height = size;
-  const ctx = c.getContext('2d')!;
+  // Software canvas: uploading a GPU-backed canvas to WebGL forces a slow readback.
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = '#fff';
@@ -123,7 +124,35 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export function mountSlider(root: HTMLElement, items: SliderItem[]) {
+/**
+ * Compile + link the shaders on the driver's worker threads (KHR_parallel_shader_compile) and
+ * wait for them across frames. OGL's own synchronous link of the same sources is then a cache
+ * hit (~1 ms instead of a ~100–700 ms main-thread stall on phones).
+ */
+async function prewarmProgram(gl: WebGLRenderingContext | WebGL2RenderingContext, vs: string, fs: string) {
+  const ext = gl.getExtension('KHR_parallel_shader_compile');
+  if (!ext) return;
+  const prog = gl.createProgram();
+  const shaders = [
+    [gl.VERTEX_SHADER, vs],
+    [gl.FRAGMENT_SHADER, fs],
+  ].map(([type, src]) => {
+    const sh = gl.createShader(type as number)!;
+    gl.shaderSource(sh, src as string);
+    gl.compileShader(sh);
+    gl.attachShader(prog, sh);
+    return sh;
+  });
+  gl.linkProgram(prog);
+  const t0 = performance.now();
+  while (!gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR) && performance.now() - t0 < 4000) {
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  shaders.forEach((sh) => gl.deleteShader(sh));
+  gl.deleteProgram(prog);
+}
+
+export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const stage = root.querySelector<HTMLElement>('[data-stage]')!;
   const strip = root.querySelector<HTMLElement>('[data-strip]')!;
   const captionTitle = root.querySelector<HTMLElement>('[data-caption-title]')!;
@@ -133,7 +162,9 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const views = root.querySelector<HTMLElement>('[data-views]')!;
   const n = items.length;
 
-  const renderer = new Renderer({ dpr: Math.min(devicePixelRatio, 2), alpha: false, antialias: true });
+  // Cards are axis-aligned rectangles, so MSAA buys nothing; a 1.5 DPR cap keeps the fill
+// rate sane on phones (the clip is 1280 px wide anyway).
+  const renderer = new Renderer({ dpr: Math.min(devicePixelRatio, 1.5), alpha: false, antialias: false });
   const gl = renderer.gl;
   gl.clearColor(23 / 255, 23 / 255, 23 / 255, 1);
   stage.prepend(gl.canvas);
@@ -154,6 +185,16 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
   let videoFor = -1;
   let videoReady = false;
   video.addEventListener('playing', () => (videoReady = true));
+  // Upload a video frame only when the decoder has a new one (30 fps clip, 60+ Hz render loop).
+  let videoFrameNew = true;
+  const rvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  if (rvfc) {
+    const onFrame = () => {
+      videoFrameNew = true;
+      video.requestVideoFrameCallback(onFrame);
+    };
+    video.requestVideoFrameCallback(onFrame);
+  }
 
   const canWebm = video.canPlayType('video/webm; codecs="vp9"') !== '';
 
@@ -169,17 +210,27 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
     videoMix: number;
   }
 
+  // Decoded images wait here and go to the GPU one per frame, so start-up never stacks
+  // several texture uploads into one long frame.
+  const uploads: (() => void)[] = [];
+  // Decoded off the main thread and already flipped (OGL textures default to flipY, which
+  // WebGL ignores for ImageBitmap), so the upload is a plain copy. Falls back to <img>.
   const loadTexture = (src: string, tex: Texture) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.crossOrigin = 'anonymous';
-    img.src = src;
-    img.decode().then(
-      () => {
-        tex.image = img;
-      },
-      () => {},
-    );
+    const viaImg = () => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.crossOrigin = 'anonymous';
+      img.src = src;
+      img.decode().then(
+        () => uploads.push(() => (tex.image = img)),
+        () => {},
+      );
+    };
+    if (!('createImageBitmap' in window)) return viaImg();
+    fetch(src)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
+      .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none' }))
+      .then((bmp) => uploads.push(() => (tex.image = bmp as unknown as HTMLImageElement)), viaImg);
   };
 
   const textures = items.map((it) => {
@@ -189,6 +240,7 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
   });
 
   // One shader program for every card (one compile); per-card values are set just before each draw.
+  await prewarmProgram(gl, vertex, fragment);
   const program = new Program(gl, {
     vertex,
     fragment,
@@ -202,7 +254,8 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
       uVideoMix: { value: 0 },
       uTime: { value: 0 },
       uVelocity: { value: 0 },
-      tGlyphs: { value: new Texture(gl, { image: glyphAtlas(), generateMipmaps: false }) },
+      // Filled in on the first idle frame (drawing glyphs is not free on slow phones).
+      tGlyphs: { value: new Texture(gl, { generateMipmaps: false }) },
       uCell: { value: 8 },
     },
   });
@@ -473,8 +526,11 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   // ---------------- loop ----------------
   let last = performance.now();
+  uploads.push(() => (u.tGlyphs!.value.image = glyphAtlas()));
+
   const frame = (now: number) => {
     if (!running) return;
+    uploads.shift()?.();
     const dt = Math.min((now - last) / 16.667, 4);
     last = now;
 
@@ -494,7 +550,10 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const nearest = ((Math.round(current) % n) + n) % n;
     setActive(nearest);
 
-    if (videoReady && video.readyState >= 2) videoTexture.needsUpdate = true;
+    if (videoReady && video.readyState >= 2 && (!rvfc || videoFrameNew)) {
+      videoTexture.needsUpdate = true;
+      videoFrameNew = false;
+    }
 
     for (let i = 0; i < N; i++) {
       const card = cards[i]!;
