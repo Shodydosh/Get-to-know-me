@@ -110,10 +110,11 @@ const fragment = /* glsl */ `
     float amount = abs(uVelocity) * 3.2;
     float lead = uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x;
     float depth = (amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28;
+    // Hover lens: small and gentle. Mostly pixel blocks, a few dots only at its core.
     if (uHover > 0.01) {
-      float r = 150.0 * uHover * (0.75 + 0.45 * warped(blkUv * aspect * 5.5 + 3.0, uTime * 0.9));
+      float r = 90.0 * uHover * (0.85 + 0.25 * warped(blkUv * aspect * 4.0 + 3.0, uTime * 0.3));
       float ld = length((blk + 0.5) * B - uMouse);
-      depth = max(depth, (r - ld) / (r * 0.55));
+      depth = max(depth, 0.5 * smoothstep(0.0, 1.0, (r - ld) / (r * 0.7)));
     }
     float z = clamp(depth, 0.0, 1.0);
     if (z < 0.001) return color;
