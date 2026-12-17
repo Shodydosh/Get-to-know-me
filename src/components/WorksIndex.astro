@@ -5,6 +5,7 @@ import { localePath, t, type Lang } from '../i18n/t';
 import { CATEGORIES } from '../content.config';
 import type { Work } from '../lib/works';
 import { workTransitionName } from '../lib/slider';
+import { ASCII_COVER } from '../pages/ascii/[slug].svg';
 
 interface Props {
   lang: Lang;
@@ -44,19 +45,31 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     }
   </ol>
 
-  <!-- Covers crossfade full-screen behind the list on hover / focus. Decorative. -->
+  <!-- Covers behind the list on hover / focus: the ASCII version flashes in first, then the
+       real cover resolves through it (refs: TRACE, ASCII Art Archive). Decorative. -->
   <div class="backdrop" aria-hidden="true">
     {
       works.map((w, i) => (
-        <Image
-          src={w.data.cover}
-          alt=""
-          widths={[1280, 1920, 2560]}
-          sizes="100vw"
-          loading="lazy"
-          decoding="async"
-          data-i={i}
-        />
+        <div class="cover" data-i={i}>
+          <Image
+            class="cover-photo"
+            src={w.data.cover}
+            alt=""
+            widths={[1280, 1920, 2560]}
+            sizes="100vw"
+            loading="lazy"
+            decoding="async"
+          />
+          <img
+            class="cover-ascii"
+            src={`/ascii/${w.slug}.svg`}
+            alt=""
+            width={ASCII_COVER.cols * 6}
+            height={ASCII_COVER.rows * 12}
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
       ))
     }
     <div class="vignette"></div>
@@ -67,8 +80,8 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
 <script>
   const root = document.querySelector<HTMLElement>('[data-works-index]');
   if (root) {
-    const covers = [...root.querySelectorAll<HTMLImageElement>('.backdrop img')];
-    let current: HTMLImageElement | undefined;
+    const covers = [...root.querySelectorAll<HTMLElement>('.backdrop .cover')];
+    let current: HTMLElement | undefined;
     const show = (i: string | undefined) => {
       const next = covers.find((img) => img.dataset.i === i);
       if (next === current) return;
@@ -178,17 +191,48 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     z-index: 0;
     pointer-events: none;
   }
-  .backdrop :global(img) {
+  .cover {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity var(--t-mid) var(--ease);
+  }
+  .cover.is-on {
+    opacity: 1;
+  }
+  .cover :global(img) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0;
-    transition: opacity var(--t-slow) var(--ease);
   }
-  .backdrop :global(img.is-on) {
+  /* Photo: hidden at once on leave, resolves in after the ASCII flash on enter. */
+  .cover :global(.cover-photo) {
+    opacity: 0;
+  }
+  .cover.is-on :global(.cover-photo) {
     opacity: 0.42;
+    transition: opacity 700ms var(--ease) 250ms;
+  }
+  .cover-ascii {
+    opacity: 0.08;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cover.is-on .cover-ascii {
+      animation: ascii-flash 1100ms var(--ease) both;
+    }
+  }
+  @keyframes ascii-flash {
+    0% {
+      opacity: 0;
+    }
+    18% {
+      opacity: 0.38;
+    }
+    100% {
+      opacity: 0.08;
+    }
   }
   .backdrop .vignette,
   .backdrop .grain {
