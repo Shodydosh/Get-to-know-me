@@ -64,5 +64,7 @@
   "meta.showcase": "Showcase",
   "meta.showcaseDescription": "All of sh0d's projects in one view: music videos, CG, compositing and motion, with role and tools.",
   "showcase.title": "Showcase",
-  "showcase.count": "{n} projects"
+  "showcase.based": "Hanoi",
+  "showcase.statement": "VFX and 3D for music videos: CG environments built in Blender and composited plate to final frame.",
+  "showcase.note": "Every frame is built plate to final: Blender, EXR, After Effects, colour-managed in ACEScg."
 }
