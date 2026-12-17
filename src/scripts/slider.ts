@@ -38,8 +38,8 @@ const fragment = /* glsl */ `
   uniform float uHover;      // 0..1, ASCII lens strength under the pointer
   varying vec2 vUv;
 
-  const float GLYPHS = 17.0;  // GLYPH_SET.length
-  const float DENSITY = 13.0; // the first 13 glyphs go dark → dense; then | \ - / for edges
+  uniform float uGlyphs;  // cells in the atlas
+  uniform float uDensity; // the first uDensity cells go light → dense coverage; then | \ - / for edges
   const vec3 CRIMSON = vec3(0.855, 0.0, 0.216);
 
   vec2 coverUv(vec2 uv, vec2 plane, vec2 image) {
@@ -139,22 +139,26 @@ const fragment = /* glsl */ `
       float lum = dot(src, W);
       // Lighter glyphs toward the border, full density inside.
       float dens = clamp(lum * (1.15 + 0.6 * uActive), 0.0, 0.999) * mix(0.45, 1.0, smoothstep(0.0, 0.8, z));
-      float idx = max(floor(dens * DENSITY), mix(1.0, 3.0, z) * uActive);
+      // Pick around the matching coverage, jittered per cell, so equal tones still vary.
+      float jit = (hash(cell * 0.73 + 11.0) - 0.5) * 5.0;
+      float idx = floor(dens * uDensity + jit);
+      idx = clamp(idx, mix(1.0, uDensity * 0.12, z) * uActive + (1.0 - uActive), uDensity - 1.0);
+      if (dens < 0.02 && uActive < 0.5) idx = 0.0;
 
       // Strong edges inside the ASCII get a line glyph along the edge (| \ - /).
       vec2 grad = vec2(dot(srcR, W) - lum, dot(srcU, W) - lum);
       if (z > 0.6 && length(grad) > 0.07 && lum > 0.08) {
         float ang = mod(atan(grad.y, grad.x) + 0.3927, 3.14159265);
-        idx = DENSITY + floor(ang / 0.7854);
+        idx = uDensity + floor(ang / 0.7854);
       }
 
       // Border cells decode, each at its own pace.
       float band = 1.0 - smoothstep(0.25, 0.7, z);
       float tick = floor(uTime * (6.0 + 12.0 * hash(cell + 0.5)));
-      if (band > 0.05 && hash(cell + tick * 0.13) < band * 0.75) idx = 1.0 + floor(hash(cell * 1.31 + tick) * (DENSITY - 1.0));
+      if (band > 0.05 && hash(cell + tick * 0.13) < band * 0.75) idx = 1.0 + floor(hash(cell * 1.31 + tick) * (uDensity - 1.0));
 
       vec2 g = fract(px / uCell);
-      float mask = texture2D(tGlyphs, vec2((idx + g.x) / GLYPHS, 1.0 - g.y)).r;
+      float mask = texture2D(tGlyphs, vec2((idx + g.x) / uGlyphs, 1.0 - g.y)).r;
 
       float sp = 0.12 + 0.4 * hash(vec2(cell.x, 3.1));
       float pulse = smoothstep(0.82, 1.0, fract(-cell.y * 0.035 + uTime * sp + hash(vec2(cell.x, 7.7)))) * slice;
@@ -173,13 +177,42 @@ const fragment = /* glsl */ `
   }
 `;
 
-const GLYPH_SET = ' .:-=+*cox%#@|\\-/';
-const GLYPH_COUNT = GLYPH_SET.length;
-if (GLYPH_COUNT !== 17) throw new Error('Update GLYPHS in the fragment shader to match GLYPH_SET.');
+// Candidate glyphs for the tone ramp (about 70, after Paul Bourke's ramp); the atlas measures
+// each one in the site's mono font and sorts them by ink coverage, so the ramp is right for
+// whatever font actually loads. Edge glyphs go after the ramp.
+const RAMP = ` .'\`^",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$`;
+const EDGES = '|\\-/';
+const RAMP_COUNT = [...RAMP].length;
+const GLYPH_COUNT = RAMP_COUNT + EDGES.length;
 
-/** Draw the glyph ramp into one row of square cells, white on black, for the shader. */
+/** Glyph atlas: one row of 32 px cells, the ramp sorted light → dense, then the edges. */
 function glyphAtlas(): HTMLCanvasElement {
   const size = 32;
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace';
+  const font = `500 ${size * 0.82}px ${family}`;
+
+  // Measure coverage on a scratch canvas.
+  const m = document.createElement('canvas');
+  m.width = size;
+  m.height = size;
+  const mc = m.getContext('2d', { willReadFrequently: true })!;
+  mc.font = font;
+  mc.textAlign = 'center';
+  mc.textBaseline = 'middle';
+  const coverage = (ch: string) => {
+    mc.fillStyle = '#000';
+    mc.fillRect(0, 0, size, size);
+    mc.fillStyle = '#fff';
+    mc.fillText(ch, size / 2, size / 2 + 1);
+    const d = mc.getImageData(0, 0, size, size).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i]!;
+    return sum;
+  };
+  const ramp = [...new Set(RAMP)].map((ch) => ({ ch, c: coverage(ch) })).sort((a, b) => a.c - b.c).map((g) => g.ch);
+  while (ramp.length < RAMP_COUNT) ramp.push(ramp[ramp.length - 1]!); // keep the count fixed
+  const glyphs = [...ramp, ...EDGES];
+
   const c = document.createElement('canvas');
   c.width = size * GLYPH_COUNT;
   c.height = size;
@@ -190,9 +223,8 @@ function glyphAtlas(): HTMLCanvasElement {
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const family = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace';
-  ctx.font = `500 ${size * 0.82}px ${family}`;
-  [...GLYPH_SET].forEach((ch, i) => ctx.fillText(ch, i * size + size / 2, size / 2 + 1));
+  ctx.font = font;
+  glyphs.forEach((ch, i) => ctx.fillText(ch, i * size + size / 2, size / 2 + 1));
   return c;
 }
 
@@ -335,6 +367,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       tGlyphs: { value: new Texture(gl, { generateMipmaps: false }) },
       uCell: { value: 8 },
       uMouse: { value: [0, 0] },
+      uGlyphs: { value: GLYPH_COUNT },
+      uDensity: { value: RAMP_COUNT },
       uHover: { value: 0 },
     },
   });
