@@ -37,11 +37,11 @@ const fragment = /* glsl */ `
   uniform float uHover;      // 0..1, dither lens strength under the pointer
   varying vec2 vUv;
 
-  // The palette, 60 / 30 / 10: charcoal ground, grey + white marks, crimson accent.
-  const vec3 C_BG = vec3(0.090);   // #171717
-  const vec3 C_MID = vec3(0.267);  // #444444
-  const vec3 C_HI = vec3(0.929);   // #EDEDED
-  const vec3 CRIMSON = vec3(0.855, 0.0, 0.216); // #DA0037
+  // The palette, 60 / 30 / 10: near-black ground, grey + white dots, one red-orange accent.
+  const vec3 C_BG = vec3(0.047);   // #0C0C0C
+  const vec3 C_MID = vec3(0.533);  // #888888
+  const vec3 C_HI = vec3(0.973);   // #F8F8F8
+  const vec3 ACCENT = vec3(1.0, 0.118, 0.0); // #FF1E00
 
   vec2 coverUv(vec2 uv, vec2 plane, vec2 image) {
     vec2 ratio = vec2(
@@ -141,14 +141,14 @@ const fragment = /* glsl */ `
       float inDot = step(g.x, uCell - 2.0) * step(g.y, uCell - 2.0);
 
       vec3 ink = l > 0.55 ? C_HI : C_MID;
-      // Slices: one slow pulse lifts each column to white, and drifting crimson patches
+      // Slices: one slow pulse lifts each column to white, and drifting accent patches
       // (the 10 %) hold a few areas, like the accent fields in the reference.
       float pulse = smoothstep(0.82, 1.0, fract(dUv.y * 1.2 + uTime * (0.05 + 0.07 * hash(vec2(blk.x, 3.1))) + hash(vec2(blk.x, 7.7))));
       ink = mix(ink, C_HI, pulse * slice);
-      float acc = slice * step(0.64, warped(dUv * aspect * 1.3 + 9.0, uTime * 0.35));
-      // Active work: crimson only on a few dots at the breaking edge.
+      float acc = step(0.92, slice) * step(0.67, warped(dUv * aspect * 1.3 + 9.0, uTime * 0.35));
+      // Active work: accent only on a few dots at the breaking edge.
       acc = max(acc, uActive * step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
-      ink = mix(ink, CRIMSON, acc);
+      ink = mix(ink, ACCENT, acc);
       color = mix(C_BG, ink, on * inDot);
     }
 
@@ -318,6 +318,20 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     return card;
   });
 
+  // Small vertical name tags on the closed slices, so each one says what it is. DOM, not
+  // WebGL, so the text stays crisp; each frame only moves them (transform + opacity).
+  const tagLayer = document.createElement('div');
+  tagLayer.className = 'slice-tags';
+  tagLayer.setAttribute('aria-hidden', 'true');
+  const tags = cards.map((card) => {
+    const el = document.createElement('span');
+    el.className = 'slice-tag mono';
+    el.textContent = `${String(card.item + 1).padStart(2, '0')} ${items[card.item]!.title}`;
+    tagLayer.append(el);
+    return { el, shown: -1 };
+  });
+  stage.append(tagLayer);
+
   // ---------------- state ----------------
   const url = new URL(location.href);
   const narrow = () => innerWidth < 640;
@@ -369,6 +383,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     camera.bottom = -height / 2;
     camera.orthographic();
     L = layout();
+    tagLayer.style.setProperty('--tag-max', `${Math.max(0, L.rowH - 24)}px`);
   };
 
   /** Signed distance in cards from the centre, wrapped to [-N/2, N/2). */
@@ -648,6 +663,20 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       card.plane = [p.w, p.h];
       const isVideo = card.item === videoFor && Math.abs(d) < 0.5 && videoReady;
       card.videoMix = mix(card.videoMix, isVideo ? 1 : 0, 1 - Math.pow(0.88, dt));
+
+      // Name tag: top of the slice, centred on it; fades out as the slice opens.
+      const tag = tags[i]!;
+      const o = card.mesh.visible ? clamp(1 - card.active * 2.5, 0, 1) * clamp(1 - viewMix * 3, 0, 1) : 0;
+      const q = Math.round(o * 20) / 20;
+      if (q !== tag.shown) {
+        tag.el.style.opacity = String(q);
+        tag.shown = q;
+      }
+      if (q > 0) {
+        const tx = width / 2 + p.x - 6; // 12 px line box
+        const ty = height / 2 - L.y - p.h / 2 + 10;
+        tag.el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
+      }
     }
     u.uTime!.value = now / 1000;
     u.uVelocity!.value = velocity;

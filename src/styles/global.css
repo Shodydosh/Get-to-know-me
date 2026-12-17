@@ -205,7 +205,7 @@ button {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
-/* Hollow crimson square marking the current thing (ref: dot-matrix posters). */
+/* Hollow accent square marking the current thing (ref: dot-matrix posters). */
 .mark {
   display: inline-block;
   width: 0.5rem;

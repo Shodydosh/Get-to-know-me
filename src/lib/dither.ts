@@ -1,8 +1,8 @@
 /**
  * Build-time dot-matrix dither of an image (refs: dot-matrix posters, 1-bit dithered renders).
  * Runs in Node during `astro build` with sharp and returns a PNG: square dots on a fixed grid,
- * tone by a 4 x 4 ordered (Bayer) threshold, palette colours only: #EDEDED for highlights,
- * #444444 for mid-tones, nothing (transparent) in the shadows, so the page's charcoal is the
+ * tone by a 4 x 4 ordered (Bayer) threshold, palette colours only: #F8F8F8 for highlights,
+ * #888888 for mid-tones, nothing (transparent) in the shadows, so the page's charcoal is the
  * ground. No JS in the page.
  */
 import { readFileSync } from 'node:fs';
@@ -27,8 +27,8 @@ export interface DitherOptions {
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const HI = [0xed, 0xed, 0xed];
-const MID = [0x44, 0x44, 0x44];
+const HI = [0xf8, 0xf8, 0xf8];
+const MID = [0x88, 0x88, 0x88];
 
 const cache = new Map<string, Buffer>();
 

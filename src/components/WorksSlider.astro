@@ -209,6 +209,32 @@ const pad = (n: number) => String(n).padStart(2, '0');
     width: 100%;
     height: 100%;
   }
+  /* Vertical name tags on closed slices (built in slider.ts). */
+  .stage :global(.slice-tags) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .stage :global(.slice-tag) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 12px;
+    max-height: var(--tag-max, 60vh);
+    overflow: hidden;
+    writing-mode: vertical-rl;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 10px;
+    line-height: 12px;
+    letter-spacing: 0.08em;
+    color: var(--text);
+    background: var(--bg);
+    padding-block: 4px;
+    opacity: 0;
+    will-change: transform, opacity;
+  }
   .slider:global(.is-gl) .stage {
     display: block;
   }

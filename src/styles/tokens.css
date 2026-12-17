@@ -2,33 +2,34 @@
  * Style lock — S_Portfolio (dark cinematic terminal)
  * Mood: a render farm console at night. Charcoal, mono labels with >> prompts and
  * [bracketed] indexes, hairline grids, ASCII as texture. The work is the main colour;
- * one crimson marks state and inverse labels (refs: AIBK, TRACE, ASCII Art Archive, NOCTRA).
- * Palette (sh0d): #171717 · #444444 · #DA0037 · #EDEDED.
+ * one red-orange marks state and inverse labels (refs: AIBK, TRACE, NOCTRA; palette from the
+ * dot-matrix landscape sh0d picked: near-black, white dots, grey dots, one red sun).
+ * Palette, 60 / 30 / 10: #0C0C0C ground · #F8F8F8 + #888888 marks · #FF1E00 accent.
  * Not: glassmorphism, gradient blobs, SaaS cards, rounded pills, neon glows.
  *
- * Contrast (WCAG, on --bg #171717 / --raised #1f1f1f):
- *   --text 15.3 / 14.1 · --muted 7.1 / 6.5   (text-safe)
- *   --accent 3.45 / 3.2: outlines, underlines, markers and large text ONLY, never small text.
- *   --on-accent on --accent-fill 5.2   (inverse labels, selection, skip link)
- *   --faint 3.5 (large text and icons only) · --line 1.8 (hairlines, decorative)
+ * Contrast (WCAG, on --bg #0c0c0c / --raised #151515):
+ *   --text 18.4 / 17.2 · --muted 7.8 / 7.2   (text-safe)
+ *   --accent 5.1 / 4.7: text-safe, but keep it for markers, state and accents (the 10 %).
+ *   --on-accent on --accent-fill 5.1   (inverse labels, selection, skip link)
+ *   --faint 3.8 (large text and icons only) · --line 1.6 (hairlines, decorative)
  */
 :root {
   color-scheme: dark;
 
   /* colour */
-  --bg: #171717;
-  --raised: #1f1f1f;
-  --text: #ededed;
+  --bg: #0c0c0c;
+  --raised: #151515;
+  --text: #f8f8f8;
   --muted: #a3a3a3;
   --faint: #6e6e6e;
-  --line: #444444;
-  --line-strong: #5c5c5c;
-  /* One accent, crimson. Fills, focus rings, underlines and markers; small text stays
-     --text or --muted on top of it (crimson on charcoal is 3.45 : 1). */
-  --accent: #da0037;
-  --accent-fill: #da0037;
-  --on-accent: #ffffff;
-  --scrim: rgb(23 23 23 / 0.72);
+  --line: #333333;
+  --line-strong: #4a4a4a;
+  /* One accent, red-orange. Fills, focus rings, underlines and markers. Text on a fill is
+     --on-accent (near-black), never white (3.9 : 1). */
+  --accent: #ff1e00;
+  --accent-fill: #ff1e00;
+  --on-accent: #0c0c0c;
+  --scrim: rgb(12 12 12 / 0.72);
 
   /* type: Inter Tight (display + text), JetBrains Mono (HUD labels, meta) */
   --sans: var(--font-sans), system-ui, sans-serif;
