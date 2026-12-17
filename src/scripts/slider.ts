@@ -121,12 +121,6 @@ const fragment = /* glsl */ `
       depth = max(depth, (r - ld) / (r * 0.55));
     }
 
-    // Idle: a scan sweeps the card every 7 s and leaves a phosphor trail that thins out.
-    float sy = fract(uTime / 10.0) * 2.4 - 0.7;
-    float behind = (sy - cellUv.y) * uPlane.y / 12.0; // 12 px rows behind the leading edge
-    float trail = behind < 0.0 ? 0.0 : (behind < 1.0 ? 1.0 : 0.85 - (behind - 1.0) / 9.0 + (wf - 0.5) * 0.4);
-    depth = max(depth, uActive * trail);
-
     float z = clamp(depth, 0.0, 1.0);
     float on = step(bayer4(cid) * 0.92 + 0.04, z) * step(0.001, z);
 
@@ -180,8 +174,6 @@ const fragment = /* glsl */ `
       color = mix(bg, ink, mask);
     }
 
-    // The scan's leading edge: one crisp crimson pixel row.
-    if (uActive > 0.5 && abs(vUv.y - sy) * uPlane.y < 0.5) color = CRIMSON;
     gl_FragColor = vec4(color, 1.0);
   }
 `;
