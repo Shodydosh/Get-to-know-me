@@ -65,7 +65,6 @@ const fragment = /* glsl */ `
     float n = noise(vec2(uv.x * 3.0, uv.y * 4.0 + uTime * 0.12));
     float n2 = noise(vec2(uv.y * 5.0 - uTime * 0.08, uv.x * 2.0));
     uv += slice * 0.045 * vec2(n - 0.5, n2 - 0.5);
-    uv.x += uVelocity * 0.02 * (uv.y - 0.5);
 
     vec3 color = texture2D(tMap, coverUv(uv, uPlane, uImage)).rgb;
     if (uVideoMix > 0.001) {
@@ -77,10 +76,13 @@ const fragment = /* glsl */ `
     color = mix(color, vec3(grey), slice * 0.55);
     color *= mix(1.0, 0.32, slice);
 
-    // ASCII layer (refs: TRACE, ASCII Art Archive, AIBK).
-    // Slices always read as glyph columns. The active work dissolves cell by cell while the
-    // strip moves (leading edge first, along a noise front), shows an ASCII lens under the
-    // pointer, and now and then a glitch band sweeps it while idle.
+    // ASCII layer (refs: TRACE, ASCII Art Archive, AIBK). Every cell is binary: either the clean
+    // image or a crisp glyph on charcoal. Nothing is blurred or blended half-way.
+    // - Slices always read as glyph columns, with a soft pulse running down each column.
+    // - Moving: the active work flips to glyphs cell by cell along a noise front, leading edge
+    //   first; cells about to flip scramble (decode).
+    // - Pointer: a lens of glyphs follows the mouse; its rim of cells decodes.
+    // - Idle: every few seconds a 3-row scan line sweeps the card, led by a 1 px crimson rule.
     vec2 px = vUv * uPlane;
     vec2 cell = floor(px / uCell);
     vec2 cellUv = (cell + 0.5) * uCell / uPlane;
@@ -88,16 +90,24 @@ const fragment = /* glsl */ `
     float front = noise(cell * 0.11 + vec2(0.0, uTime * 0.5));
     float lead = uVelocity >= 0.0 ? cellUv.x : 1.0 - cellUv.x;
     float thr = 0.12 + 0.55 * front + 0.33 * lead;
-    float a = smoothstep(thr - 0.14, thr, amount);
-    // lens under the pointer, with a ragged rim
-    float lens = uHover * (1.0 - smoothstep(90.0, 160.0, length(px - uMouse) + (front - 0.5) * 70.0));
-    // idle glitch band on the active card
-    float band = floor(cellUv.y * 44.0);
-    float burst = uActive * step(0.993, hash(vec2(band, floor(uTime * 2.2))))
-      * step(0.35, hash(vec2(floor(cell.x / 3.0), band + floor(uTime * 12.0))));
-    a = max(a, max(lens, burst));
+    float a = step(thr, amount);
+    float rim = step(thr - 0.1, amount) - a;
 
-    if (a > 0.001) {
+    if (uHover > 0.01) {
+      float r = 150.0 * uHover;
+      float ld = length((cell + 0.5) * uCell - uMouse) + (front - 0.5) * 40.0;
+      float inLens = step(ld, r);
+      a = max(a, inLens);
+      rim = max(rim, step(ld, r + uCell * 1.6) - inLens);
+    }
+
+    float sy = fract(uTime / 7.0) * 1.8 - 0.4;          // scan position, card space (off-card most of the time)
+    float rowsH = 3.0 * uCell / uPlane.y;
+    float scan = uActive * step(sy - rowsH, cellUv.y) * step(cellUv.y, sy);
+    a = max(a, scan);
+    float show = max(a, rim);
+
+    if (show > 0.5) {
       vec2 o = uCell / uPlane;
       vec3 src = texture2D(tMap, coverUv(cellUv, uPlane, uImage)).rgb;
       vec3 srcR = texture2D(tMap, coverUv(cellUv + vec2(o.x, 0.0), uPlane, uImage)).rgb;
@@ -110,6 +120,7 @@ const fragment = /* glsl */ `
       vec3 W = vec3(0.299, 0.587, 0.114);
       float lum = dot(src, W);
       float idx = floor(clamp(lum * (1.15 + 0.6 * uActive), 0.0, 0.999) * DENSITY);
+      idx = max(idx, 3.0 * uActive); // the active work never shows empty cells
 
       // Strong edges get a line glyph along the edge (gradient angle → | \ - /).
       vec2 grad = vec2(dot(srcR, W) - lum, dot(srcU, W) - lum);
@@ -118,34 +129,27 @@ const fragment = /* glsl */ `
         idx = DENSITY + floor(ang / 0.7854);
       }
 
-      // Cells mid-transition (and the lens rim) scramble before they settle: decoding.
-      float tick = floor(uTime * 22.0);
-      float decode = clamp(a * (1.0 - a) * 4.0, 0.0, 1.0);
-      if (hash(cell + tick) < decode * 0.85) idx = floor(hash(cell * 1.31 + tick) * DENSITY);
+      // Rim cells decode: a fresh random glyph every tick until they settle.
+      float tick = floor(uTime * 18.0);
+      if (rim > 0.5) idx = floor(hash(cell * 1.31 + tick) * DENSITY * 0.999);
+      if (rim > 0.5 && idx < 1.0) idx = 6.0; // never blank while decoding
 
-      // Data streams on slices: a soft pulse runs down each column at its own pace.
-      float sp = 0.12 + 0.4 * hash(vec2(cell.x, 3.1));
-      float stream = fract(-cell.y * 0.035 + uTime * sp + hash(vec2(cell.x, 7.7)));
-      float pulse = smoothstep(0.82, 1.0, stream) * slice;
-
-      // Glyph mask, split into R / G / B a fraction of a cell apart while moving.
       vec2 g = fract(px / uCell);
-      float sh = clamp(uVelocity * 0.8, -0.3, 0.3);
-      vec2 base = vec2(idx / GLYPHS, 1.0 - g.y);
-      vec3 mask = vec3(
-        texture2D(tGlyphs, base + vec2(clamp(g.x + sh, 0.0, 1.0) / GLYPHS, 0.0)).r,
-        texture2D(tGlyphs, base + vec2(g.x / GLYPHS, 0.0)).r,
-        texture2D(tGlyphs, base + vec2(clamp(g.x - sh, 0.0, 1.0) / GLYPHS, 0.0)).r
-      );
+      float mask = texture2D(tGlyphs, vec2((idx + g.x) / GLYPHS, 1.0 - g.y)).r;
 
-      // Colour: the image's own colour, lifted; crimson rides the decode front and a few sparks.
-      float spark = step(0.992, hash(cell + floor(uTime * 5.0)));
-      vec3 tint = (src * mix(1.35, 1.8, uActive) + mix(0.06, 0.12, uActive)) * (1.0 + pulse * 1.6);
-      tint = mix(tint, CRIMSON * 1.25, clamp(decode * 0.5 + spark, 0.0, 1.0));
-      // Inside the lens / burst a dim copy of the image stays under the glyphs.
-      vec3 under = color * 0.55 * uActive;
-      color = mix(color, tint * mask * mix(1.0, 0.75, slice) + under, a);
+      // Glyph colour: near-white for the active work (a hint of the image's hue), the image's
+      // own dim colour on slices; slices pulse. Crimson: some decoding cells, rare sparks.
+      float sp = 0.12 + 0.4 * hash(vec2(cell.x, 3.1));
+      float pulse = smoothstep(0.82, 1.0, fract(-cell.y * 0.035 + uTime * sp + hash(vec2(cell.x, 7.7)))) * slice;
+      vec3 ink = mix(src * 1.35 + 0.06, mix(vec3(0.95), src * 1.6 + 0.1, 0.25) * (0.75 + 0.5 * lum), uActive);
+      ink *= (1.0 + pulse * 1.6) * mix(1.0, 0.75, slice);
+      float red = rim * step(hash(cell + tick * 0.37), 0.22) + step(0.995, hash(cell + floor(uTime * 4.0)));
+      ink = mix(ink, CRIMSON * 1.2, clamp(red, 0.0, 1.0));
+      color = mix(vec3(0.09) * uActive, ink, mask);
     }
+
+    // The scan's leading edge: one crisp crimson pixel row.
+    if (uActive > 0.5 && abs(vUv.y - sy) * uPlane.y < 0.5) color = CRIMSON;
     gl_FragColor = vec4(color, 1.0);
   }
 `;
