@@ -288,6 +288,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   let current = 0; // position, in cards
   let target = 0;
+  let speed = 0; // cards per frame (spring state)
+  let shaderVel = 0; // smoothed speed for the ASCII / smear effect
+  let dragVel = 0; // cards per frame while dragging, for the throw on release
   let lastInput = 0;
   let activeIndex = -1;
   let width = 0;
@@ -296,13 +299,17 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   const layout = () => {
     const isNarrow = narrow();
-    const activeW = Math.min(width * (isNarrow ? 0.86 : 0.56), height * 0.6 * (16 / 9));
-    const rowH = activeW * (9 / 16);
+    // The active card is taller than the clip (≈ 4 : 3 on desktop, portrait on phones);
+    // the shader crops the cover / clip to fill it.
+    const activeW = Math.min(width * (isNarrow ? 0.86 : 0.58), height * 1.45);
+    const rowH = isNarrow ? Math.min(height * 0.58, activeW * 1.3) : Math.min(height * 0.68, activeW * 0.8);
+    // Sit a little above centre so the caption (bottom left) never covers the card.
+    const y = isNarrow ? height * 0.03 : height * 0.02;
     const sliceW = Math.max(isNarrow ? 10 : 18, width * (isNarrow ? 0.02 : 0.03));
     const gap = isNarrow ? 6 : 10;
     const galleryW = isNarrow ? width * 0.72 : Math.min(width * 0.27, 520);
     const galleryH = galleryW * (9 / 16);
-    return { activeW, rowH, sliceW, gap, galleryW, galleryH };
+    return { activeW, rowH, sliceW, gap, galleryW, galleryH, y };
   };
   let L = layout();
 
@@ -428,12 +435,17 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     dragX = e.clientX;
     dragMoved += Math.abs(dx);
     const unit = view === 'gallery' ? L.galleryW + L.gap * 2 : L.sliceW + L.gap + 60;
-    nudge(-dx / unit);
+    const step = -dx / unit;
+    dragVel = mix(dragVel, step, 0.4);
+    nudge(step);
   });
   const endDrag = (e: PointerEvent) => {
     if (dragX === null) return;
     dragX = null;
     if (dragMoved < 6) click(e);
+    // Throw: carry the drag speed on, then snap (capped at ~1.5 cards).
+    else target += clamp(dragVel * 14, -1.5, 1.5);
+    dragVel = 0;
   };
   stage.addEventListener('pointerup', (e) => {
     stage.style.cursor = '';
@@ -449,7 +461,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     for (let i = 0; i < N; i++) {
       const d = offset(i, current);
       const p = place(d);
-      if (Math.abs(px - p.x) <= p.w / 2 && Math.abs(py) <= p.h / 2) return { i, d };
+      if (Math.abs(px - p.x) <= p.w / 2 && Math.abs(py - L.y) <= p.h / 2) return { i, d };
     }
     return null;
   };
@@ -534,11 +546,23 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const dt = Math.min((now - last) / 16.667, 4);
     last = now;
 
-    // Snap to the nearest card after 300 ms idle.
-    if (now - lastInput > 300 && dragX === null) target = mix(target, Math.round(target), 1 - Math.pow(0.85, dt));
-    const prev = current;
-    current += (target - current) * (1 - Math.pow(1 - 0.08, dt));
-    const velocity = clamp((current - prev) / Math.max(dt, 0.001), -1, 1);
+    // Snap to the nearest card after 220 ms idle; the spring makes the move itself smooth.
+    if (now - lastInput > 220 && dragX === null) target = Math.round(target);
+    // Damped spring (fixed 1-frame steps, so a slow frame never overshoots). Tighter while
+    // dragging so the strip stays under the finger, softer otherwise for a calm settle.
+    const k = dragX === null ? 0.022 : 0.14;
+    const c = 2 * Math.sqrt(k) * 1.05; // just over critical: no bounce
+    for (let left = dt; left > 0; left -= 1) {
+      const h = Math.min(1, left);
+      speed += ((target - current) * k - speed * c) * h;
+      current += speed * h;
+    }
+    if (Math.abs(target - current) < 1e-4 && Math.abs(speed) < 1e-4) {
+      current = target;
+      speed = 0;
+    }
+    shaderVel = mix(shaderVel, speed, 1 - Math.pow(0.82, dt));
+    const velocity = clamp(shaderVel, -1, 1);
 
     if (viewStart) {
       const p = clamp((now - viewStart) / 600, 0, 1);
@@ -560,6 +584,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       const d = offset(i, current);
       const p = place(d);
       card.mesh.position.x = p.x;
+      card.mesh.position.y = L.y;
       card.mesh.scale.set(p.w, p.h, 1);
       card.mesh.visible = Math.abs(p.x) - p.w / 2 < width / 2 + 20;
       card.active = Math.max(viewMix, 1 - clamp(Math.abs(d) * 2, 0, 1));
