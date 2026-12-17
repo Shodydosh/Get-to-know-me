@@ -32,11 +32,14 @@ const fragment = /* glsl */ `
   uniform float uVideoMix;
   uniform float uTime;
   uniform float uVelocity;
-  uniform sampler2D tGlyphs; // glyph atlas: GLYPH_COUNT cells in one row, dark → dense
+  uniform sampler2D tGlyphs; // glyph atlas: GLYPH_COUNT cells in one row (density ramp, then edges)
   uniform float uCell;       // ASCII cell size, px
+  uniform vec2 uMouse;       // pointer on this card, px from its bottom-left
+  uniform float uHover;      // 0..1, ASCII lens strength under the pointer
   varying vec2 vUv;
 
-  const float GLYPHS = 13.0; // GLYPH_SET.length
+  const float GLYPHS = 17.0;  // GLYPH_SET.length
+  const float DENSITY = 13.0; // the first 13 glyphs go dark → dense; then | \ - / for edges
   const vec3 CRIMSON = vec3(0.855, 0.0, 0.216);
 
   vec2 coverUv(vec2 uv, vec2 plane, vec2 image) {
@@ -74,31 +77,82 @@ const fragment = /* glsl */ `
     color = mix(color, vec3(grey), slice * 0.55);
     color *= mix(1.0, 0.32, slice);
 
-    // ASCII layer (refs: TRACE, AIBK): slices always read as glyph columns; the active work
-    // dissolves into glyphs while the strip moves and resolves when it settles.
-    float ascii = clamp(slice * 1.2 + abs(uVelocity) * 3.0, 0.0, 1.0);
-    if (ascii > 0.001) {
-      vec2 px = vUv * uPlane;
-      vec2 cell = floor(px / uCell);
-      vec2 cellUv = (cell + 0.5) * uCell / uPlane;
+    // ASCII layer (refs: TRACE, ASCII Art Archive, AIBK).
+    // Slices always read as glyph columns. The active work dissolves cell by cell while the
+    // strip moves (leading edge first, along a noise front), shows an ASCII lens under the
+    // pointer, and now and then a glitch band sweeps it while idle.
+    vec2 px = vUv * uPlane;
+    vec2 cell = floor(px / uCell);
+    vec2 cellUv = (cell + 0.5) * uCell / uPlane;
+    float amount = slice * 1.2 + abs(uVelocity) * 3.2;
+    float front = noise(cell * 0.11 + vec2(0.0, uTime * 0.5));
+    float lead = uVelocity >= 0.0 ? cellUv.x : 1.0 - cellUv.x;
+    float thr = 0.12 + 0.55 * front + 0.33 * lead;
+    float a = smoothstep(thr - 0.14, thr, amount);
+    // lens under the pointer, with a ragged rim
+    float lens = uHover * (1.0 - smoothstep(90.0, 160.0, length(px - uMouse) + (front - 0.5) * 70.0));
+    // idle glitch band on the active card
+    float band = floor(cellUv.y * 44.0);
+    float burst = uActive * step(0.993, hash(vec2(band, floor(uTime * 2.2))))
+      * step(0.35, hash(vec2(floor(cell.x / 3.0), band + floor(uTime * 12.0))));
+    a = max(a, max(lens, burst));
+
+    if (a > 0.001) {
+      vec2 o = uCell / uPlane;
       vec3 src = texture2D(tMap, coverUv(cellUv, uPlane, uImage)).rgb;
-      if (uVideoMix > 0.001) src = mix(src, texture2D(tVideo, coverUv(cellUv, uPlane, uVideo)).rgb, uVideoMix);
-      float lum = dot(src, vec3(0.299, 0.587, 0.114));
-      float idx = floor(clamp(lum * 1.15, 0.0, 0.999) * GLYPHS);
+      vec3 srcR = texture2D(tMap, coverUv(cellUv + vec2(o.x, 0.0), uPlane, uImage)).rgb;
+      vec3 srcU = texture2D(tMap, coverUv(cellUv + vec2(0.0, o.y), uPlane, uImage)).rgb;
+      if (uVideoMix > 0.001) {
+        src = mix(src, texture2D(tVideo, coverUv(cellUv, uPlane, uVideo)).rgb, uVideoMix);
+        srcR = mix(srcR, texture2D(tVideo, coverUv(cellUv + vec2(o.x, 0.0), uPlane, uVideo)).rgb, uVideoMix);
+        srcU = mix(srcU, texture2D(tVideo, coverUv(cellUv + vec2(0.0, o.y), uPlane, uVideo)).rgb, uVideoMix);
+      }
+      vec3 W = vec3(0.299, 0.587, 0.114);
+      float lum = dot(src, W);
+      float idx = floor(clamp(lum * (1.15 + 0.6 * uActive), 0.0, 0.999) * DENSITY);
+
+      // Strong edges get a line glyph along the edge (gradient angle → | \ - /).
+      vec2 grad = vec2(dot(srcR, W) - lum, dot(srcU, W) - lum);
+      if (length(grad) > 0.07 && lum > 0.08) {
+        float ang = mod(atan(grad.y, grad.x) + 0.3927, 3.14159265);
+        idx = DENSITY + floor(ang / 0.7854);
+      }
+
+      // Cells mid-transition (and the lens rim) scramble before they settle: decoding.
+      float tick = floor(uTime * 22.0);
+      float decode = clamp(a * (1.0 - a) * 4.0, 0.0, 1.0);
+      if (hash(cell + tick) < decode * 0.85) idx = floor(hash(cell * 1.31 + tick) * DENSITY);
+
+      // Data streams on slices: a soft pulse runs down each column at its own pace.
+      float sp = 0.12 + 0.4 * hash(vec2(cell.x, 3.1));
+      float stream = fract(-cell.y * 0.035 + uTime * sp + hash(vec2(cell.x, 7.7)));
+      float pulse = smoothstep(0.82, 1.0, stream) * slice;
+
+      // Glyph mask, split into R / G / B a fraction of a cell apart while moving.
       vec2 g = fract(px / uCell);
-      float mask = texture2D(tGlyphs, vec2((idx + g.x) / GLYPHS, 1.0 - g.y)).r;
-      // a few cells flicker crimson
-      float spark = step(0.985, hash(cell + floor(uTime * 6.0)));
-      vec3 glyph = mix(src * 1.35 + 0.06, CRIMSON, spark) * mask;
-      color = mix(color, glyph * mix(1.0, 0.75, slice), ascii);
+      float sh = clamp(uVelocity * 0.8, -0.3, 0.3);
+      vec2 base = vec2(idx / GLYPHS, 1.0 - g.y);
+      vec3 mask = vec3(
+        texture2D(tGlyphs, base + vec2(clamp(g.x + sh, 0.0, 1.0) / GLYPHS, 0.0)).r,
+        texture2D(tGlyphs, base + vec2(g.x / GLYPHS, 0.0)).r,
+        texture2D(tGlyphs, base + vec2(clamp(g.x - sh, 0.0, 1.0) / GLYPHS, 0.0)).r
+      );
+
+      // Colour: the image's own colour, lifted; crimson rides the decode front and a few sparks.
+      float spark = step(0.992, hash(cell + floor(uTime * 5.0)));
+      vec3 tint = (src * mix(1.35, 1.8, uActive) + mix(0.06, 0.12, uActive)) * (1.0 + pulse * 1.6);
+      tint = mix(tint, CRIMSON * 1.25, clamp(decode * 0.5 + spark, 0.0, 1.0));
+      // Inside the lens / burst a dim copy of the image stays under the glyphs.
+      vec3 under = color * 0.55 * uActive;
+      color = mix(color, tint * mask * mix(1.0, 0.75, slice) + under, a);
     }
     gl_FragColor = vec4(color, 1.0);
   }
 `;
 
-const GLYPH_SET = ' .:-=+*cox%#@';
+const GLYPH_SET = ' .:-=+*cox%#@|\\-/';
 const GLYPH_COUNT = GLYPH_SET.length;
-if (GLYPH_COUNT !== 13) throw new Error('Update GLYPHS in the fragment shader to match GLYPH_SET.');
+if (GLYPH_COUNT !== 17) throw new Error('Update GLYPHS in the fragment shader to match GLYPH_SET.');
 
 /** Draw the glyph ramp into one row of square cells, white on black, for the shader. */
 function glyphAtlas(): HTMLCanvasElement {
@@ -257,6 +311,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       // Filled in on the first idle frame (drawing glyphs is not free on slow phones).
       tGlyphs: { value: new Texture(gl, { generateMipmaps: false }) },
       uCell: { value: 8 },
+      uMouse: { value: [0, 0] },
+      uHover: { value: 0 },
     },
   });
   const u = program.uniforms;
@@ -272,6 +328,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       u.uPlane!.value = card.plane;
       u.uActive!.value = card.active;
       u.uVideoMix!.value = card.videoMix;
+      const lens = card.active > 0.5 ? hover * card.active : 0;
+      u.uHover!.value = lens;
+      if (lens > 0) u.uMouse!.value = mouse;
     });
     mesh.setParent(scene);
     return card;
@@ -291,6 +350,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   let speed = 0; // cards per frame (spring state)
   let shaderVel = 0; // smoothed speed for the ASCII / smear effect
   let dragVel = 0; // cards per frame while dragging, for the throw on release
+  let hover = 0; // ASCII lens under the pointer on the active card
+  let hoverTarget = 0;
+  const mouse: [number, number] = [0, 0];
   let lastInput = 0;
   let activeIndex = -1;
   let width = 0;
@@ -427,7 +489,15 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     if (dragX === null) {
       // Pointer over the centred card opens it; anywhere else drags.
       const h = hit(e);
-      stage.style.cursor = h && Math.abs(h.d) < 0.5 ? 'pointer' : 'grab';
+      const onActive = Boolean(h && Math.abs(h.d) < 0.5);
+      stage.style.cursor = onActive ? 'pointer' : 'grab';
+      hoverTarget = onActive && view === 'focus' && e.pointerType === 'mouse' ? 1 : 0;
+      if (onActive && h) {
+        const p = place(h.d);
+        const rect = stage.getBoundingClientRect();
+        mouse[0] = e.clientX - rect.left - width / 2 - (p.x - p.w / 2);
+        mouse[1] = rect.top + height / 2 - e.clientY - L.y + p.h / 2;
+      }
       return;
     }
     stage.style.cursor = 'grabbing';
@@ -452,6 +522,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     endDrag(e);
   });
   stage.addEventListener('pointercancel', () => (dragX = null));
+  stage.addEventListener('pointerleave', () => (hoverTarget = 0));
 
   /** The card under the pointer, with its distance from the centre in slots. */
   const hit = (e: PointerEvent) => {
@@ -562,6 +633,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       speed = 0;
     }
     shaderVel = mix(shaderVel, speed, 1 - Math.pow(0.82, dt));
+    // The lens hides while the strip moves and grows back once it settles.
+    const lensGoal = dragX === null && Math.abs(speed) < 0.01 ? hoverTarget : 0;
+    hover = mix(hover, lensGoal, 1 - Math.pow(0.86, dt));
     const velocity = clamp(shaderVel, -1, 1);
 
     if (viewStart) {
