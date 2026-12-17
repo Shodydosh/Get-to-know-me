@@ -364,7 +364,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     // The active card is taller than the clip (≈ 4 : 3 on desktop, portrait on phones);
     // the shader crops the cover / clip to fill it.
     const activeW = Math.min(width * (isNarrow ? 0.86 : 0.58), height * 1.45);
-    const rowH = isNarrow ? Math.min(height * 0.58, activeW * 1.3) : Math.min(height * 0.68, activeW * 0.8);
+    // Taller windows get a taller card (4 : 3 on wide screens, up to ≈ 4 : 5 on square-ish ones).
+    const tall = Math.min(Math.max((height / width) * 0.95, 0.8), 1.25);
+    const rowH = isNarrow ? Math.min(height * 0.58, activeW * 1.3) : Math.min(height * 0.68, activeW * tall);
     // Sit a little above centre so the caption (bottom left) never covers the card.
     const y = isNarrow ? height * 0.03 : height * 0.02;
     const sliceW = Math.max(isNarrow ? 10 : 18, width * (isNarrow ? 0.02 : 0.03));
