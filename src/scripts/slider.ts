@@ -245,14 +245,21 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   const setActive = (index: number) => {
     if (index === activeIndex) return;
+    const first = activeIndex === -1;
     activeIndex = index;
     const it = items[index]!;
-    caption.style.opacity = '0';
-    setTimeout(() => {
+    const write = () => {
       captionTitle.textContent = it.title;
       captionMeta.textContent = `${it.year} · ${it.cats}`;
       caption.style.opacity = '1';
-    }, 120);
+    };
+    // The server already rendered the first caption: no fade on mount, which would
+    // leave it hidden while shaders compile and the timer waits behind them.
+    if (first) write();
+    else {
+      caption.style.opacity = '0';
+      setTimeout(write, 120);
+    }
     counter.textContent = pad(index + 1);
 
     // Upgrade the active cover to full size once.
