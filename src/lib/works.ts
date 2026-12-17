@@ -53,7 +53,8 @@ export async function getWorks(lang: Lang): Promise<Work[]> {
   const vi = new Map(viEntries.map((e) => [e.id, e]));
 
   return entries
-    .filter((e) => !e.data.draft)
+    // SHOW_DRAFTS=1 npm run build → preview drafts locally; never set on Vercel.
+    .filter((e) => !e.data.draft || process.env.SHOW_DRAFTS === "1")
     .map((entry) => {
       const viEntry = vi.get(entry.id);
       if (!viEntry) throw new Error(`[works] ${entry.id}: index.vi.md is missing (every work needs EN + VI)`);
