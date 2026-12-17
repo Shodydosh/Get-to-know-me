@@ -59,5 +59,10 @@
   "about.languagesText": "Vietnamese (native), English (C1)",
   "about.based": "Based in",
   "about.portraitAlt": "Black-and-white portrait of Nguyen Minh Tung in profile",
-  "slider.hint": "Drag or scroll"
+  "slider.hint": "Drag or scroll",
+  "nav.showcase": "Showcase",
+  "meta.showcase": "Showcase",
+  "meta.showcaseDescription": "All of sh0d's projects in one view: music videos, CG, compositing and motion, with role and tools.",
+  "showcase.title": "Showcase",
+  "showcase.count": "{n} projects"
 }

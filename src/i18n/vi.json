@@ -59,5 +59,10 @@
   "about.languagesText": "Tiếng Việt (bản ngữ), tiếng Anh (C1)",
   "about.based": "Nơi ở",
   "about.portraitAlt": "Chân dung đen trắng của Nguyễn Minh Tùng, nhìn nghiêng",
-  "slider.hint": "Kéo hoặc cuộn"
+  "slider.hint": "Kéo hoặc cuộn",
+  "nav.showcase": "Trưng bày",
+  "meta.showcase": "Trưng bày",
+  "meta.showcaseDescription": "Toàn bộ dự án của sh0d trên một trang: MV, CG, compositing và motion, kèm vai trò và công cụ.",
+  "showcase.title": "Trưng bày",
+  "showcase.count": "{n} dự án"
 }

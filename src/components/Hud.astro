@@ -14,6 +14,7 @@ const enPath = path.replace(/^\/vi(?=\/|$)/, '') || '/';
 const reelId = SITE.showreel ? youtubeId(SITE.showreel) : null;
 const isWorks = enPath.startsWith('/works');
 const isAbout = enPath.startsWith('/about');
+const isShowcase = enPath.startsWith('/showcase');
 ---
 
 <header class:list={['hud', { 'hud--home': home }]}>
@@ -24,6 +25,7 @@ const isAbout = enPath.startsWith('/about');
 
   <nav class="hud-nav mono" aria-label={t(lang, 'nav.label')}>
     <a href={localePath(lang, '/works/')} aria-current={isWorks ? 'page' : undefined}><span data-scramble>{t(lang, 'nav.work')}</span></a>
+    <a href={localePath(lang, '/showcase/')} aria-current={isShowcase ? 'page' : undefined}><span data-scramble>{t(lang, 'nav.showcase')}</span></a>
     <a href={localePath(lang, '/about/')} aria-current={isAbout ? 'page' : undefined}><span data-scramble>{t(lang, 'nav.about')}</span></a>
     {
       reelId && (
