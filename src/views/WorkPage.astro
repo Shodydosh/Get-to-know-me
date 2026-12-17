@@ -22,6 +22,13 @@ const d = work.data;
 const { Content } = await render(lang === 'vi' && work.viEntry ? work.viEntry : work.entry);
 const og = await getImage({ src: d.cover, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
 const path = `/works/${work.slug}/`;
+// Section indexes [01] [02] … count only the sections this work actually has.
+const sections = [
+  work.stills.length > 0 && 'stills',
+  work.breakdown.length > 0 && 'breakdown',
+  (d.youtube || d.credits.length > 0) && 'original',
+].filter(Boolean) as string[];
+const num = (id: string) => String(sections.indexOf(id) + 1).padStart(2, '0');
 // Unique fallback so works without a summary don't share the site description.
 const description =
   work.summary ||
@@ -90,7 +97,8 @@ const jsonLd = {
     {
       work.stills.length > 0 && (
         <section class="work-section container" aria-labelledby="stills">
-          <h2 id="stills" class="mono muted">
+          <h2 id="stills" class="mono muted index-label">
+            <span class="n">{num('stills')}</span>
             {t(lang, 'work.stills')}
           </h2>
           <div class="stills">
@@ -112,7 +120,8 @@ const jsonLd = {
     {
       work.breakdown.length > 0 && (
         <section class="work-section container" aria-labelledby="breakdown">
-          <h2 id="breakdown" class="mono muted">
+          <h2 id="breakdown" class="mono muted index-label">
+            <span class="n">{num('breakdown')}</span>
             {t(lang, 'work.breakdown')}
           </h2>
           <div class="breakdowns reveal">
@@ -127,7 +136,8 @@ const jsonLd = {
     {
       (d.youtube || d.credits.length > 0) && (
         <section class="work-section work-original container" aria-labelledby="original">
-          <h2 id="original" class="mono muted">
+          <h2 id="original" class="mono muted index-label">
+            <span class="n">{num('original')}</span>
             {d.youtube ? t(lang, 'work.original') : t(lang, 'work.credits')}
           </h2>
           <div class="original-grid reveal">
@@ -138,6 +148,9 @@ const jsonLd = {
       )
     }
 
+    <div class="container pager-rule">
+      <hr class="slash-rule" />
+    </div>
     <nav class="work-pager container" aria-label={t(lang, 'work.back')}>
       <a class="pager-next reveal" href={localePath(lang, `/works/${next.slug}/`)} rel="next">
         <Image
@@ -150,7 +163,7 @@ const jsonLd = {
           quality={70}
           loading="lazy"
         />
-        <span class="mono muted">{t(lang, 'work.next')} →</span>
+        <span class="mono"><span class="tag">{t(lang, 'work.next')} →</span></span>
         <span class="pager-title">{next.title}</span>
       </a>
       <a class="pager-prev mono muted" href={localePath(lang, `/works/${prev.slug}/`)} rel="prev">
@@ -212,8 +225,6 @@ const jsonLd = {
   .work-section h2 {
     font-size: var(--step--1);
     margin-bottom: var(--s-5);
-    padding-bottom: var(--s-3);
-    border-bottom: 1px solid var(--line);
   }
 
   .stills {
@@ -254,6 +265,9 @@ const jsonLd = {
   .work-pager {
     display: grid;
     gap: var(--s-5);
+    margin-top: var(--s-5);
+  }
+  .pager-rule {
     margin-top: var(--s-10);
   }
   .pager-next {
@@ -287,7 +301,7 @@ const jsonLd = {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: linear-gradient(to top, rgb(11 11 12 / 0.85), transparent 70%);
+    background: linear-gradient(to top, rgb(23 23 23 / 0.85), transparent 70%);
   }
   .pager-next:is(:hover, :focus-visible) :global(.pager-cover) {
     opacity: 0.6;

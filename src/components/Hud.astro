@@ -23,12 +23,12 @@ const isAbout = enPath.startsWith('/about');
   </a>
 
   <nav class="hud-nav mono" aria-label={t(lang, 'nav.label')}>
-    <a href={localePath(lang, '/works/')} aria-current={isWorks ? 'page' : undefined}>{t(lang, 'nav.work')}</a>
-    <a href={localePath(lang, '/about/')} aria-current={isAbout ? 'page' : undefined}>{t(lang, 'nav.about')}</a>
+    <a href={localePath(lang, '/works/')} aria-current={isWorks ? 'page' : undefined}><span data-scramble>{t(lang, 'nav.work')}</span></a>
+    <a href={localePath(lang, '/about/')} aria-current={isAbout ? 'page' : undefined}><span data-scramble>{t(lang, 'nav.about')}</span></a>
     {
       reelId && (
         <a href={youtubeWatch(reelId)} data-reel={reelId}>
-          {t(lang, 'nav.reel')}
+          <span data-scramble>{t(lang, 'nav.reel')}</span>
         </a>
       )
     }
@@ -63,7 +63,7 @@ const isAbout = enPath.startsWith('/about');
   }
   /* Inner pages: a scrim so the labels stay legible over scrolling content. */
   .hud:not(.hud--home) {
-    background: linear-gradient(to bottom, var(--bg) 0%, rgb(11 11 12 / 0.85) 55%, transparent 100%);
+    background: linear-gradient(to bottom, var(--bg) 0%, rgb(23 23 23 / 0.85) 55%, transparent 100%);
     padding-bottom: var(--s-7);
   }
   .hud :is(a, nav, .hud-foot) {
@@ -99,8 +99,26 @@ const isAbout = enPath.startsWith('/about');
     padding-block: var(--s-2);
     margin-block: calc(var(--s-2) * -1);
   }
+  /* Current page reads as a terminal selection: [WORK]. */
   .hud-nav > a[aria-current='page'] {
     color: var(--text);
+  }
+  .hud-nav > a::before,
+  .hud-nav > a::after {
+    color: var(--accent);
+    opacity: 0;
+  }
+  .hud-nav > a::before {
+    content: '[';
+    margin-right: 0.15em;
+  }
+  .hud-nav > a::after {
+    content: ']';
+    margin-left: 0.15em;
+  }
+  .hud-nav > a[aria-current='page']::before,
+  .hud-nav > a[aria-current='page']::after {
+    opacity: 1;
   }
   @media (hover: hover) {
     .hud-nav > a:hover {
@@ -131,11 +149,22 @@ const isAbout = enPath.startsWith('/about');
     align-items: center;
     gap: var(--s-2);
   }
+  /* Crimson "recording" dot. */
   .dot {
     width: 6px;
     height: 6px;
-    background: var(--text);
+    background: var(--accent);
     border-radius: 50%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dot {
+      animation: rec 1.6s steps(1) infinite;
+    }
+  }
+  @keyframes rec {
+    50% {
+      opacity: 0.2;
+    }
   }
 
   @media (max-width: 639px) {

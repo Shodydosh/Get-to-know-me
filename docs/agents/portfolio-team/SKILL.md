@@ -12,7 +12,7 @@ Reply to sh0d casually and concisely. Vietnamese for chat, English for technical
 ## Fixed decisions (don't re-ask)
 - **Owner / identity:** sh0d, personal VFX / 3D / compositing / motion artist. Not the collective site.
 - **Stack:** Astro (latest) + content collections + TypeScript, plain CSS (or SCSS) — no heavy UI libs. Node 24 (Astro 7 needs ≥ 22.23): `.nvmrc` = 24, Vercel Node 24.x.
-- **Look:** dark cinematic — near-black bg, minimal type, lots of space, subtle motion only. Works are the hero; UI stays out of the way.
+- **Look:** dark cinematic terminal — palette #171717 / #444444 / #DA0037 (crimson accent) / #EDEDED; mono labels with `>>` prompts, `[01]` indexes and inverse crimson tags; hairline grids; ASCII as texture (build-time ASCII portrait, ASCII dissolve in the slider shader, text scramble on hover). Refs: AIBK, TRACE, ASCII Art Archive, Disorder Stable, NOCTRA (Behance). Works stay the hero; the style lock lives in `src/styles/tokens.css`.
 - **Master plan:** the Claude Doc "S_Portfolio rebuild plan" (https://claude.ai/artifact/BSEw6247Ehqhb2UT4sZg3X) holds the phase tasks, pass criteria, the design reference (rogierdeboeve.com: HUD corner labels, loader, fog/grain) and the Works slider spec (cynx.io: infinite WebGL strip, Focus slices / Gallery views). Read it before REBUILD or any Home/slider work; where it is more specific than this skill, follow the doc.
 - **Layout:** Home = loader → Works slider inside the HUD; "Reel" link opens the showreel full-screen; `/works` = typographic index list with category filters + hover preview.
 - **Video — two kinds per work:**

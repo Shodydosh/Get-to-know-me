@@ -37,7 +37,9 @@ const label = t(lang, 'lang.switch');
     margin: calc(var(--s-2) * -1) 0;
   }
   a[aria-current='true'] {
-    color: var(--accent);
+    color: var(--text);
+    text-decoration: underline 2px var(--accent);
+    text-underline-offset: 5px;
   }
   @media (hover: hover) {
     a:not([aria-current]):hover {

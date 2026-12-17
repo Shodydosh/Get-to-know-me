@@ -157,7 +157,7 @@ button {
 }
 
 ::selection {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -173,6 +173,45 @@ button {
 
 .muted {
   color: var(--muted);
+}
+
+/* Terminal vocabulary (refs: AIBK, ASCII Art Archive). */
+/* Inverse label: a solid blue block behind mono text. */
+.tag {
+  display: inline-block;
+  padding: 0 0.35em;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+/* ">>" prompt before a label. */
+.prompt::before {
+  content: '>> ';
+  color: var(--accent);
+}
+/* Section index: "[01] Stills" followed by a hairline to the edge. */
+.index-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.index-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.index-label .n {
+  padding: 0 0.35em;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+/* Slashed rule //////// as a section break. */
+.slash-rule {
+  height: 10px;
+  color: var(--line-strong);
+  background: repeating-linear-gradient(-60deg, currentColor 0 1px, transparent 1px 7px);
+  border: 0;
+  margin: 0;
 }
 
 .sr-only:not(:focus):not(:active) {
@@ -192,7 +231,7 @@ button {
   left: var(--s-2);
   z-index: 100;
   padding: var(--s-2) var(--s-3);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   text-decoration: none;
   transform: translateY(-200%);

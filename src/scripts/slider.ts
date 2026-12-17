@@ -32,7 +32,12 @@ const fragment = /* glsl */ `
   uniform float uVideoMix;
   uniform float uTime;
   uniform float uVelocity;
+  uniform sampler2D tGlyphs; // glyph atlas: GLYPH_COUNT cells in one row, dark → dense
+  uniform float uCell;       // ASCII cell size, px
   varying vec2 vUv;
+
+  const float GLYPHS = 13.0; // GLYPH_SET.length
+  const vec3 CRIMSON = vec3(0.855, 0.0, 0.216);
 
   vec2 coverUv(vec2 uv, vec2 plane, vec2 image) {
     vec2 ratio = vec2(
@@ -68,9 +73,50 @@ const fragment = /* glsl */ `
     float grey = dot(color, vec3(0.299, 0.587, 0.114));
     color = mix(color, vec3(grey), slice * 0.55);
     color *= mix(1.0, 0.32, slice);
+
+    // ASCII layer (refs: TRACE, AIBK): slices always read as glyph columns; the active work
+    // dissolves into glyphs while the strip moves and resolves when it settles.
+    float ascii = clamp(slice * 1.2 + abs(uVelocity) * 3.0, 0.0, 1.0);
+    if (ascii > 0.001) {
+      vec2 px = vUv * uPlane;
+      vec2 cell = floor(px / uCell);
+      vec2 cellUv = (cell + 0.5) * uCell / uPlane;
+      vec3 src = texture2D(tMap, coverUv(cellUv, uPlane, uImage)).rgb;
+      if (uVideoMix > 0.001) src = mix(src, texture2D(tVideo, coverUv(cellUv, uPlane, uVideo)).rgb, uVideoMix);
+      float lum = dot(src, vec3(0.299, 0.587, 0.114));
+      float idx = floor(clamp(lum * 1.15, 0.0, 0.999) * GLYPHS);
+      vec2 g = fract(px / uCell);
+      float mask = texture2D(tGlyphs, vec2((idx + g.x) / GLYPHS, 1.0 - g.y)).r;
+      // a few cells flicker crimson
+      float spark = step(0.985, hash(cell + floor(uTime * 6.0)));
+      vec3 glyph = mix(src * 1.35 + 0.06, CRIMSON, spark) * mask;
+      color = mix(color, glyph * mix(1.0, 0.75, slice), ascii);
+    }
     gl_FragColor = vec4(color, 1.0);
   }
 `;
+
+const GLYPH_SET = ' .:-=+*cox%#@';
+const GLYPH_COUNT = GLYPH_SET.length;
+if (GLYPH_COUNT !== 13) throw new Error('Update GLYPHS in the fragment shader to match GLYPH_SET.');
+
+/** Draw the glyph ramp into one row of square cells, white on black, for the shader. */
+function glyphAtlas(): HTMLCanvasElement {
+  const size = 32;
+  const c = document.createElement('canvas');
+  c.width = size * GLYPH_COUNT;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace';
+  ctx.font = `500 ${size * 0.82}px ${family}`;
+  [...GLYPH_SET].forEach((ch, i) => ctx.fillText(ch, i * size + size / 2, size / 2 + 1));
+  return c;
+}
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -89,7 +135,7 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   const renderer = new Renderer({ dpr: Math.min(devicePixelRatio, 2), alpha: false, antialias: true });
   const gl = renderer.gl;
-  gl.clearColor(11 / 255, 11 / 255, 12 / 255, 1);
+  gl.clearColor(23 / 255, 23 / 255, 23 / 255, 1);
   stage.prepend(gl.canvas);
 
   const camera = new Camera(gl, { left: -1, right: 1, top: 1, bottom: -1, near: 0.1, far: 10 });
@@ -156,6 +202,8 @@ export function mountSlider(root: HTMLElement, items: SliderItem[]) {
       uVideoMix: { value: 0 },
       uTime: { value: 0 },
       uVelocity: { value: 0 },
+      tGlyphs: { value: new Texture(gl, { image: glyphAtlas(), generateMipmaps: false }) },
+      uCell: { value: 8 },
     },
   });
   const u = program.uniforms;

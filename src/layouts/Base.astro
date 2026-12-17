@@ -53,7 +53,7 @@ const og = new URL(ogImage ?? '/og-default.jpg', site).href;
     }
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
-    <meta name="theme-color" content="#0b0b0c" />
+    <meta name="theme-color" content="#171717" />
 
     <meta property="og:type" content={jsonLd ? 'article' : 'website'} />
     <meta property="og:site_name" content={SITE.name} />
@@ -78,5 +78,8 @@ const og = new URL(ogImage ?? '/og-default.jpg', site).href;
     </main>
     {!home && <Footer lang={lang} />}
     <ReelPlayer lang={lang} />
+    <script>
+      import '../scripts/scramble';
+    </script>
   </body>
 </html>

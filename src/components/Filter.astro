@@ -80,8 +80,9 @@ const slug = (c: string) => c.toLowerCase();
     color: var(--muted);
   }
   input:checked + span {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
+    color: var(--text);
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 1px;
   }
   input:focus-visible + span {
     outline: 2px solid var(--accent);

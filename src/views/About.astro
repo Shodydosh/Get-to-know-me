@@ -6,6 +6,7 @@ import Base from '../layouts/Base.astro';
 import { t, type Lang } from '../i18n/t';
 import { SITE, profiles } from '../site';
 import portrait from '../assets/portrait.png';
+import { asciiFromImage, asciiSvg } from '../lib/ascii';
 
 interface Props {
   lang: Lang;
@@ -14,6 +15,17 @@ const { lang } = Astro.props;
 const hasCv = existsSync(join(process.cwd(), 'public', 'cv.pdf'));
 const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
 const links = profiles();
+// Face crop of the 900 × 900 portrait, 4 : 5. The photo below is scaled to the same crop,
+// so the ASCII and the photo line up when they crossfade.
+const COLS = 72;
+const ROWS = 45;
+const ascii = await asciiFromImage('src/assets/portrait.png', {
+  cols: COLS,
+  rows: ROWS,
+  region: { left: 170, top: 70, width: 560, height: 700 },
+  gamma: 0.8,
+});
+const asciiSrc = asciiSvg(ascii);
 const site = Astro.site ?? new URL(Astro.url.origin);
 
 const jsonLd = {
@@ -43,13 +55,13 @@ const jsonLd = {
 
     <div class="about-intro">
       <figure class="portrait reveal">
+        <img class="ascii" src={asciiSrc} alt="" aria-hidden="true" width="432" height="540" decoding="async" />
         <Image
           src={portrait}
           alt={t(lang, 'about.portraitAlt')}
-          widths={[480, 720]}
+          widths={[480, 720, 900]}
           sizes="(min-width: 900px) 34vw, 100vw"
-          loading="eager"
-          fetchpriority="high"
+          loading="lazy"
           format="webp"
           quality={78}
         />
@@ -126,19 +138,58 @@ const jsonLd = {
       gap: var(--s-9);
     }
   }
+  /* ASCII by default (refs: TRACE, ASCII Art Archive); the photo resolves on hover,
+     or as the figure scrolls to the middle of the screen on touch devices. */
   .portrait {
+    position: relative;
     margin: 0;
     aspect-ratio: 4 / 5;
     overflow: hidden;
-    background: var(--raised);
-    max-width: 560px;
+    background: var(--bg);
+    max-width: 520px;
   }
-  .portrait :global(img) {
+  .portrait .ascii {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  .portrait :global(img:not(.ascii)) {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 45% 40%;
+    object-position: 50% 50%;
+    /* 720 px of the 900 px photo show in the box; the ASCII crop is 560 px wide */
+    transform: scale(1.2857);
+    transform-origin: 50% 46.7%;
     filter: grayscale(1) contrast(1.05);
+    opacity: 0;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  @media (hover: hover) {
+    .portrait:hover :global(img:not(.ascii)) {
+      opacity: 1;
+    }
+    .portrait:hover .ascii {
+      opacity: 0;
+    }
+  }
+  @media (hover: none) and (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .portrait :global(img:not(.ascii)) {
+        animation: photo-in linear both;
+        animation-timeline: view();
+        animation-range: contain 30% contain 70%;
+      }
+    }
+  }
+  @keyframes photo-in {
+    to {
+      opacity: 1;
+    }
   }
   .about-bio {
     max-width: 30ch;

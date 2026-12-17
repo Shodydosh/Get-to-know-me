@@ -1,28 +1,34 @@
 /*
- * Style lock — S_Portfolio (dark cinematic)
- * Mood: a grading suite with the lights off. Near-black, quiet type, the work is the only colour.
+ * Style lock — S_Portfolio (dark cinematic terminal)
+ * Mood: a render farm console at night. Charcoal, mono labels with >> prompts and
+ * [bracketed] indexes, hairline grids, ASCII as texture. The work is the main colour;
+ * one crimson marks state and inverse labels (refs: AIBK, TRACE, ASCII Art Archive, NOCTRA).
+ * Palette (sh0d): #171717 · #444444 · #DA0037 · #EDEDED.
  * Not: glassmorphism, gradient blobs, SaaS cards, rounded pills, neon glows.
  *
- * Contrast (WCAG, on --bg #0b0b0c / --raised #141416):
- *   --text 16.8 / 15.7 · --muted 7.0 / 6.6 · --accent 11.2 / 10.5   (text-safe)
- *   --faint 3.7 / 3.5    (large text and icons only, never body copy)
- *   --line 1.4 · --line-strong 2.1   (decorative hairlines only; state uses --accent)
+ * Contrast (WCAG, on --bg #171717 / --raised #1f1f1f):
+ *   --text 15.3 / 14.1 · --muted 7.1 / 6.5   (text-safe)
+ *   --accent 3.45 / 3.2: outlines, underlines, markers and large text ONLY, never small text.
+ *   --on-accent on --accent-fill 5.2   (inverse labels, selection, skip link)
+ *   --faint 3.5 (large text and icons only) · --line 1.8 (hairlines, decorative)
  */
 :root {
   color-scheme: dark;
 
   /* colour */
-  --bg: #0b0b0c;
-  --raised: #141416;
+  --bg: #171717;
+  --raised: #1f1f1f;
   --text: #ededed;
-  --muted: #9a9a9e;
-  --faint: #6b6b70;
-  --line: #2a2a2e;
-  --line-strong: #45454b;
-  /* One accent, tungsten: focus rings, active filter, current language. Nothing else. */
-  --accent: #ffb547;
-  --on-accent: #0b0b0c;
-  --scrim: rgb(11 11 12 / 0.72);
+  --muted: #a3a3a3;
+  --faint: #6e6e6e;
+  --line: #444444;
+  --line-strong: #5c5c5c;
+  /* One accent, crimson. Fills, focus rings, underlines and markers; small text stays
+     --text or --muted on top of it (crimson on charcoal is 3.45 : 1). */
+  --accent: #da0037;
+  --accent-fill: #da0037;
+  --on-accent: #ffffff;
+  --scrim: rgb(23 23 23 / 0.72);
 
   /* type: Inter Tight (display + text), JetBrains Mono (HUD labels, meta) */
   --sans: var(--font-sans), system-ui, sans-serif;
