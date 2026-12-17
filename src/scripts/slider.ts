@@ -234,7 +234,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const strip = root.querySelector<HTMLElement>('[data-strip]')!;
   const captionTitle = root.querySelector<HTMLElement>('[data-caption-title]')!;
   const captionMeta = root.querySelector<HTMLElement>('[data-caption-meta]')!;
-  const caption = root.querySelector<HTMLElement>('[data-caption]')!;
+  const captionMetaRow = captionMeta.parentElement!;
+  let captionShown = -1;
   const counter = root.querySelector<HTMLElement>('[data-counter]')!;
   const views = root.querySelector<HTMLElement>('[data-views]')!;
   const n = items.length;
@@ -467,17 +468,11 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const first = activeIndex === -1;
     activeIndex = index;
     const it = items[index]!;
-    const write = () => {
+    // The index flips halfway between two cards, where the caption is hidden (see the
+    // loop: it follows how far the centred card has opened), so the text swaps unseen.
+    if (!first) {
       captionTitle.textContent = it.title;
       captionMeta.textContent = `${it.year} · ${it.cats}`;
-      caption.style.opacity = '1';
-    };
-    // The server already rendered the first caption: no fade on mount, which would
-    // leave it hidden while shaders compile and the timer waits behind them.
-    if (first) write();
-    else {
-      caption.style.opacity = '0';
-      setTimeout(write, 120);
     }
     counter.textContent = pad(index + 1);
 
@@ -701,6 +696,20 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
     const nearest = ((Math.round(current) % n) + n) % n;
     setActive(nearest);
+
+    // Caption follows the centred card opening: as its vertical name tag fades, the
+    // horizontal title rises in, then the info line; closing plays it backwards.
+    const open = 1 - clamp(Math.abs(current - Math.round(current)) * 2, 0, 1);
+    const vis = Math.max(viewMix, smooth(clamp((open - 0.45) / 0.4, 0, 1)));
+    const q = Math.round(vis * 50) / 50;
+    const metaVis = Math.round(Math.max(viewMix, smooth(clamp((open - 0.65) / 0.35, 0, 1))) * 50) / 50;
+    if (q * 100 + metaVis !== captionShown) {
+      captionShown = q * 100 + metaVis;
+      captionTitle.style.opacity = String(q);
+      captionTitle.style.transform = `translate3d(0, ${((1 - q) * 10).toFixed(1)}px, 0)`;
+      captionMetaRow.style.opacity = String(metaVis);
+      captionMetaRow.style.transform = `translate3d(0, ${((1 - metaVis) * 6).toFixed(1)}px, 0)`;
+    }
 
     if (videoReady && video.readyState >= 2 && (!rvfc || videoFrameNew)) {
       videoTexture.needsUpdate = true;

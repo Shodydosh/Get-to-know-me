@@ -264,7 +264,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
     left: var(--edge);
     gap: 4px;
     max-width: min(60vw, 720px);
-    transition: opacity var(--t-mid) var(--ease);
+  }
+  .caption-title,
+  .caption-meta {
+    will-change: opacity, transform;
   }
   .caption-title {
     font-size: var(--step-3);
