@@ -1,0 +1,84 @@
+/*
+ * Style lock — S_Portfolio (dark cinematic)
+ * Mood: a grading suite with the lights off. Near-black, quiet type, the work is the only colour.
+ * Not: glassmorphism, gradient blobs, SaaS cards, rounded pills, neon glows.
+ *
+ * Contrast (WCAG, on --bg #0b0b0c / --raised #141416):
+ *   --text 16.8 / 15.7 · --muted 7.0 / 6.6 · --accent 11.2 / 10.5   (text-safe)
+ *   --faint 3.7 / 3.5    (large text and icons only, never body copy)
+ *   --line 1.4 · --line-strong 2.1   (decorative hairlines only; state uses --accent)
+ */
+:root {
+  color-scheme: dark;
+
+  /* colour */
+  --bg: #0b0b0c;
+  --raised: #141416;
+  --text: #ededed;
+  --muted: #9a9a9e;
+  --faint: #6b6b70;
+  --line: #2a2a2e;
+  --line-strong: #45454b;
+  /* One accent, tungsten: focus rings, active filter, current language. Nothing else. */
+  --accent: #ffb547;
+  --on-accent: #0b0b0c;
+  --scrim: rgb(11 11 12 / 0.72);
+
+  /* type: Inter Tight (display + text), JetBrains Mono (HUD labels, meta) */
+  --sans: var(--font-sans), system-ui, sans-serif;
+  --mono: var(--font-mono), ui-monospace, monospace;
+
+  /* fluid scale 14 → 72 px (320 → 1440 viewport) */
+  --step--1: clamp(0.75rem, 0.73rem + 0.1vw, 0.8125rem); /* 12–13: mono labels */
+  --step-0: clamp(0.875rem, 0.84rem + 0.18vw, 1rem); /* 14–16: body */
+  --step-1: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem); /* 17–20 */
+  --step-2: clamp(1.25rem, 1.12rem + 0.65vw, 1.75rem); /* 20–28 */
+  --step-3: clamp(1.625rem, 1.3rem + 1.6vw, 2.75rem); /* 26–44 */
+  --step-4: clamp(2.125rem, 1.4rem + 3.6vw, 4.5rem); /* 34–72: display */
+
+  --tracking-display: -0.035em;
+  --tracking-mono: 0.04em;
+  --leading-tight: 1.02;
+  --leading-body: 1.6;
+
+  /* spacing, 4 px base */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 96px;
+  --s-10: 128px;
+
+  /* layout */
+  --max: 1440px;
+  --gutter: 16px;
+  --edge: clamp(16px, 3vw, 32px); /* HUD inset from the viewport edge */
+  --measure: 62ch;
+
+  /* shape: cinematic means sharp */
+  --radius: 2px;
+
+  /* motion: one ease-out curve, three durations */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 150ms;
+  --t-mid: 250ms;
+  --t-slow: 400ms;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --gutter: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-mid: 0ms;
+    --t-slow: 0ms;
+  }
+}
