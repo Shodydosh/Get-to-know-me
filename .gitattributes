@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.jpg -text
+*.jpeg -text
+*.png -text
+*.webp -text
+*.avif -text
+*.gif -text
+*.ico -text
+*.mp4 -text
+*.webm -text
+*.pdf -text
+*.woff -text
+*.woff2 -text
