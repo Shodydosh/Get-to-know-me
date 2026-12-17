@@ -35,21 +35,28 @@ const { lang } = Astro.props;
     let ready = document.readyState === 'complete';
     addEventListener('load', () => (ready = true), { once: true });
 
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      try {
+        sessionStorage.setItem('sh0d:loaded', '1');
+      } catch {}
+      loader.classList.add('is-done');
+      setTimeout(() => (root.dataset.loaded = ''), 300);
+    };
+    // Safety net: never cover the site for long, even if rAF is throttled or paused.
+    setTimeout(finish, MAX + 300);
+
     const tick = (now: number) => {
+      if (finished) return;
       const elapsed = now - start;
       // Ease toward 90 % until the page is ready, then run to 100.
       const target = ready || elapsed > MAX ? 1 : 0.9;
       const p = Math.min(target, 1 - Math.pow(1 - Math.min(elapsed / MAX, 1), 3));
       if (count) count.textContent = String(Math.round(p * 100)).padStart(3, '0');
       if (bar) bar.style.transform = `scaleX(${p})`;
-      if (p >= 1) {
-        try {
-          sessionStorage.setItem('sh0d:loaded', '1');
-        } catch {}
-        loader.classList.add('is-done');
-        setTimeout(() => (root.dataset.loaded = ''), 300);
-        return;
-      }
+      if (p >= 1) return finish();
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
