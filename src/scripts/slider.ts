@@ -128,25 +128,35 @@ const fragment = /* glsl */ `
     }
 
     // 2. Dot matrix: square dots on a fixed grid, tone by ordered dither, palette colours only.
-    vec2 dc = floor(px / uCell);
+    // Closed slices use a finer, quieter grid: 1 px dots every 3 px, dim, with only a hint of
+    // the image's colour, so they read as texture and the open work stays the only image.
+    float closed = step(0.5, slice);
+    float P = mix(uCell, 3.0, closed);
+    vec2 dc = floor(px / P);
     float dz = (z - 0.3) / 0.45;
     if (dz > 0.0 && bayer4(dc + 2.0) * 0.94 + 0.03 < dz) {
-      vec2 dUv = (dc + 0.5) * uCell / uPlane;
+      vec2 dUv = (dc + 0.5) * P / uPlane;
       // Slices drift slowly, like a flow map.
       dUv += slice * 0.03 * vec2(noise(vec2(dUv.x * 3.0, dUv.y * 4.0 + uTime * 0.12)) - 0.5,
                                  noise(vec2(dUv.y * 5.0 - uTime * 0.08, dUv.x * 2.0)) - 0.5);
-      float l = luma(sampleSrc(dUv)) * mix(1.7, 1.15, slice);
-      float on = step(bayer4(dc) * 0.92 + 0.06, l) * step(mix(0.12, 0.2, slice), l); // shadows stay clean black
-      vec2 g = fract(px / uCell) * uCell;
-      float inDot = step(g.x, uCell - 2.0) * step(g.y, uCell - 2.0);
+      vec3 sc = sampleSrc(dUv);
+      float lum = luma(sc);
+      vec2 g = fract(px / P) * P;
+      float dotSz = mix(uCell - 2.0, 1.0, closed);
+      float inDot = step(g.x, dotSz) * step(g.y, dotSz);
 
-      vec3 ink = l > mix(0.55, 0.85, slice) ? C_HI : C_MID; // slices stay mostly grey
-      // Slices: a rare, slowly drifting accent field holds a few areas (the 10 %),
-      // like the red sun in the reference.
-      float acc = step(0.92, slice) * step(0.74, warped(dUv * aspect * 1.3 + 9.0, uTime * 0.35));
-      // Active work: accent only on a few dots at the breaking edge.
-      acc = max(acc, uActive * step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
-      ink = mix(ink, ACCENT, acc);
+      vec3 ink;
+      float on;
+      if (closed > 0.5) {
+        on = step(bayer4(dc) * 0.9 + 0.05, lum * 1.3 + 0.1);
+        ink = mix(vec3(0.45), sc * 1.3 + 0.08, 0.45) * (0.6 + 0.55 * lum);
+      } else {
+        float l = lum * 1.7;
+        on = step(bayer4(dc) * 0.92 + 0.06, l) * step(0.12, l); // shadows stay clean black
+        ink = l > 0.55 ? C_HI : C_MID;
+        // Accent only on a few dots at the breaking edge of the open work.
+        ink = mix(ink, ACCENT, uActive * step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
+      }
       color = mix(C_BG, ink, on * inDot);
     }
 
@@ -664,7 +674,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
       // Name tag: top of the slice, centred on it; fades out as the slice opens.
       const tag = tags[i]!;
-      const o = card.mesh.visible ? clamp(1 - card.active * 2.5, 0, 1) * clamp(1 - viewMix * 3, 0, 1) : 0;
+      const o = card.mesh.visible ? 0.5 * clamp(1 - card.active * 2.5, 0, 1) * clamp(1 - viewMix * 3, 0, 1) : 0;
       const q = Math.round(o * 20) / 20;
       if (q !== tag.shown) {
         tag.el.style.opacity = String(q);
