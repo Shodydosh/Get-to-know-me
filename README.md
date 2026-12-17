@@ -17,7 +17,15 @@ npm run check    # types + content schema
 
 ## Add a work
 
-One folder per work in `src/content/works/<slug>/`:
+```sh
+npm run new-work -- freechild --title "FREECHILD" --year 2026 \
+  --clip "F:/path/to/render.mp4" --start 12 \
+  --stills "F:/path/to/stills" --breakdown "F:/path/to/breakdown"
+```
+
+This copies `docs/work-template/` into `src/content/works/<slug>/` as a draft, encodes the clip (≤ 10 s, audio stripped, MP4 + WebM, ≤ 3 MB), resizes the stills (≤ 2560 px, ≤ 500 KB), pairs `<n>_plate` / `<n>_final` breakdown images and picks a cover. Every flag except the slug is optional: missing media get dark placeholders so the build stays green. Source files are only read. Then fill in `index.md` + `index.vi.md` and set `draft: false`.
+
+Each work folder holds:
 
 ```
 index.md        EN frontmatter + description

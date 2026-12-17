@@ -10,7 +10,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "new-work": "node scripts/new-work.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",

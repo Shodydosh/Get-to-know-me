@@ -117,7 +117,7 @@ Distilled from the skills in AI LABS' "Claude Design Skills" video. All are MIT;
 
 ### B. ADD WORK (daily use)
 Trigger: "add <work>…" with any of: YouTube link, local stills folder, role, year, credits.
-1. Content creates the folder + EN/VI files; compresses stills; fills cover from YouTube if none.
+1. Content runs `npm run new-work -- <slug> --title … --year … [--clip … --start …] [--stills …] [--breakdown …] [--cover …]` (template in `docs/work-template/`), then fills `index.md` + `index.vi.md` from the message and sets `draft: false` once the real clip is in. If there is no cover, it uses a still, a frame of the clip, or the YouTube thumbnail.
 2. QA builds + checks that page and the grid.
 3. Ship commits `feat(works): add <slug>` and pushes.
 4. Reply: live link to the new page + anything guessed (so sh0d can correct in one line).
