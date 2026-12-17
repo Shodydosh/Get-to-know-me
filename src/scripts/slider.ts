@@ -220,12 +220,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const stage = root.querySelector<HTMLElement>('[data-stage]')!;
   const strip = root.querySelector<HTMLElement>('[data-strip]')!;
   const captionTitle = root.querySelector<HTMLElement>('[data-caption-title]')!;
-  // Poster layout: the strip is the image band between the title row and the foot columns.
-  const headId = root.querySelector<HTMLElement>('[data-head-id]');
-  const foot = root.querySelector<HTMLElement>('[data-foot]');
-  const fieldsEl = root.querySelector<HTMLElement>('[data-fields]');
-  const field = (k: string) => root.querySelector<HTMLElement>(`[data-f="${k}"]`);
-  const fields = { year: field('year'), cats: field('cats'), role: field('role'), tools: field('tools') };
+  const captionMeta = root.querySelector<HTMLElement>('[data-caption-meta]')!;
   const caption = root.querySelector<HTMLElement>('[data-caption]')!;
   const counter = root.querySelector<HTMLElement>('[data-counter]')!;
   const views = root.querySelector<HTMLElement>('[data-views]')!;
@@ -398,21 +393,13 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const activeW = Math.min(width * (isNarrow ? 0.86 : 0.58), height * 1.45);
     // Taller windows get a taller card (4 : 3 on wide screens, up to ≈ 4 : 5 on square-ish ones).
     const tall = Math.min(Math.max((height / width) * 0.95, 0.8), 1.25);
-    let rowH = isNarrow ? Math.min(height * 0.58, activeW * 1.3) : Math.min(height * 0.68, activeW * tall);
-    let y = isNarrow ? height * 0.03 : height * 0.02;
-    // Poster band: fit the strip between the title row and the foot columns, centred there.
-    const sr = stage.getBoundingClientRect();
-    const top = headId ? headId.getBoundingClientRect().bottom - sr.top : 0;
-    const bottom = foot ? foot.getBoundingClientRect().top - sr.top : height;
-    if (top > 0 && bottom > top) {
-      const pad = isNarrow ? 16 : 28;
-      rowH = Math.max(80, Math.min(rowH, bottom - top - pad * 2));
-      y = height / 2 - (top + bottom) / 2; // world y is up
-    }
+    const rowH = isNarrow ? Math.min(height * 0.58, activeW * 1.3) : Math.min(height * 0.68, activeW * tall);
+    // Sit a little above centre so the caption (bottom left) never covers the card.
+    const y = isNarrow ? height * 0.03 : height * 0.02;
     const sliceW = Math.max(isNarrow ? 10 : 18, width * (isNarrow ? 0.02 : 0.03));
     const gap = isNarrow ? 6 : 10;
     const galleryW = isNarrow ? width * 0.72 : Math.min(width * 0.27, 520);
-    const galleryH = Math.min(galleryW * (9 / 16), rowH);
+    const galleryH = galleryW * (9 / 16);
     return { activeW, rowH, sliceW, gap, galleryW, galleryH, y };
   };
   let L = layout();
@@ -463,20 +450,14 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const it = items[index]!;
     const write = () => {
       captionTitle.textContent = it.title;
-      captionTitle.style.setProperty('--len', String(it.title.length));
-      if (fields.year) fields.year.textContent = String(it.year);
-      if (fields.cats) fields.cats.textContent = it.cats;
-      if (fields.role) fields.role.textContent = it.role;
-      if (fields.tools) fields.tools.textContent = it.tools || '—';
+      captionMeta.textContent = `${it.year} · ${it.cats}`;
       caption.style.opacity = '1';
-      if (fieldsEl) fieldsEl.style.opacity = '1';
     };
     // The server already rendered the first caption: no fade on mount, which would
     // leave it hidden while shaders compile and the timer waits behind them.
     if (first) write();
     else {
       caption.style.opacity = '0';
-      if (fieldsEl) fieldsEl.style.opacity = '0';
       setTimeout(write, 120);
     }
     counter.textContent = pad(index + 1);
@@ -750,8 +731,6 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   new ResizeObserver(resize).observe(stage);
   resize();
-  // The title row's height depends on the display font: re-fit the band once it has loaded.
-  document.fonts?.ready.then(() => resize());
   root.classList.add('is-gl');
   requestAnimationFrame(frame);
 }

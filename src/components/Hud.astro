@@ -1,7 +1,7 @@
 ---
 import LangToggle from './LangToggle.astro';
 import { localePath, t, type Lang } from '../i18n/t';
-import { SITE } from '../site';
+import { SITE, instagramUrl } from '../site';
 import { youtubeId, youtubeWatch } from '../lib/youtube';
 
 interface Props {
@@ -37,6 +37,18 @@ const isShowcase = enPath.startsWith('/showcase');
     <LangToggle lang={lang} />
   </nav>
 
+  {
+    home && (
+      <div class="hud-foot mono">
+        <span class="hud-status">
+          <span class="dot" aria-hidden="true" />
+          {t(lang, SITE.available ? 'hud.available' : 'hud.unavailable')}
+        </span>
+        {SITE.instagram && <a href={instagramUrl(SITE.instagram)}>Instagram</a>}
+        {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
+      </div>
+    )
+  }
 </header>
 
 <style>
@@ -56,7 +68,7 @@ const isShowcase = enPath.startsWith('/showcase');
     background: linear-gradient(to bottom, var(--bg) 0%, rgb(12 12 12 / 0.85) 55%, transparent 100%);
     padding-bottom: var(--s-7);
   }
-  .hud :is(a, nav) {
+  .hud :is(a, nav, .hud-foot) {
     pointer-events: auto;
   }
 
@@ -116,9 +128,44 @@ const isShowcase = enPath.startsWith('/showcase');
     }
   }
 
-  /* Home: the poster head carries the name in large type. */
-  .hud--home .hud-id {
-    visibility: hidden;
+  .hud-foot {
+    position: fixed;
+    left: var(--edge);
+    bottom: var(--edge);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-5);
+    max-width: calc(100vw - 2 * var(--edge) - 140px);
+    color: var(--muted);
+  }
+  .hud-foot a {
+    text-decoration: none;
+  }
+  @media (hover: hover) {
+    .hud-foot a:hover {
+      color: var(--text);
+    }
+  }
+  .hud-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  /* Accent "recording" pixel. */
+  .dot {
+    width: 6px;
+    height: 6px;
+    background: var(--accent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dot {
+      animation: rec 1.6s steps(1) infinite;
+    }
+  }
+  @keyframes rec {
+    50% {
+      opacity: 0.2;
+    }
   }
 
   @media (max-width: 639px) {

@@ -4,8 +4,6 @@ export interface SliderItem {
   title: string;
   year: number;
   cats: string;
-  role: string;
-  tools: string;
   small: string;
   large: string;
   w: number;
