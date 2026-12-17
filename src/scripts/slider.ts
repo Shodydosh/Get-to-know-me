@@ -156,10 +156,13 @@ const fragment = /* glsl */ `
       vec2 g = fract(px / uCell) * uCell;
       float inDot = step(g.x, uCell - 2.0) * step(g.y, uCell - 2.0);
       float on = step(bayer4(dc) * 0.92 + 0.06, l) * step(0.12, l); // shadows stay clean black
-      vec3 ink = l > 0.55 ? C_HI : C_MID;
+      // Dim dots over a darkened copy of the image: the breakdown reads as texture on the
+      // work, not as a bright patch on black.
+      vec3 ink = (l > 0.55 ? C_HI : C_MID) * 0.55;
       // Accent only on a few dots at the breaking edge.
-      ink = mix(ink, ACCENT, step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
-      color = mix(C_BG, ink, on * inDot);
+      ink = mix(ink, ACCENT * 0.8, step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
+      vec3 ground = mix(C_BG, color, 0.35);
+      color = mix(ground, ink, on * inDot);
     }
     return color;
   }
