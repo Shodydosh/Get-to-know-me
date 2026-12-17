@@ -1,0 +1,122 @@
+---
+/**
+ * A barely-there ASCII field behind every page (ref: TRACE). Sparse patches of small glyphs
+ * drift with a slow noise field; only a few cells change per tick. Decorative only.
+ * Drawn on a 2D canvas from a pre-rendered glyph strip at ~8 fps, paused while the tab is
+ * hidden, and a single still frame under reduced motion.
+ */
+---
+
+<canvas class="ascii-bg" aria-hidden="true" data-ascii-bg></canvas>
+
+<script>
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-ascii-bg]');
+  const start = () => {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const GLYPHS = ['.', '·', ':', '-', '+', '/', '\\', '*', '0', '1', 'x', '#'];
+    const CELL = 16; // css px
+    const FONT = 10; // css px
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Pre-render the glyphs once, in --text colour, to blit with drawImage.
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const strip = document.createElement('canvas');
+    const g = Math.round(CELL * dpr);
+    strip.width = g * GLYPHS.length;
+    strip.height = g;
+    const sctx = strip.getContext('2d')!;
+    const css = getComputedStyle(document.documentElement);
+    sctx.fillStyle = css.getPropertyValue('--text').trim() || '#ededed';
+    sctx.font = `${FONT * dpr}px ${css.getPropertyValue('--mono').trim() || 'monospace'}`;
+    sctx.textAlign = 'center';
+    sctx.textBaseline = 'middle';
+    GLYPHS.forEach((ch, i) => sctx.fillText(ch, i * g + g / 2, g / 2));
+
+    // Value noise, 3 octaves.
+    const hash = (x: number, y: number) => {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
+    const noise = (x: number, y: number) => {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    };
+    const fbm = (x: number, y: number) => 0.57 * noise(x, y) + 0.29 * noise(x * 2.1 + 7, y * 2.1 + 3) + 0.14 * noise(x * 4.3 + 1, y * 4.3 + 9);
+
+    let cols = 0, rows = 0;
+    let glyph = new Int8Array(0); // -1 = empty
+    const resize = () => {
+      const w = innerWidth, h = innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      cols = Math.ceil(w / CELL);
+      rows = Math.ceil(h / CELL);
+      glyph = new Int8Array(cols * rows).fill(-1);
+      draw(performance.now(), true);
+    };
+
+    // A cell shows a glyph where the drifting field is high; its alpha follows the field.
+    const field = (c: number, r: number, t: number) => fbm(c * 0.06 + t * 0.012, r * 0.08 - t * 0.008);
+    const draw = (now: number, all = false) => {
+      const t = now / 1000;
+      if (all) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const n = cols * rows;
+      // Revisit a random 6 % of cells per tick (all of them on a full redraw).
+      const count = all ? n : Math.ceil(n * 0.06);
+      for (let k = 0; k < count; k++) {
+        const i = all ? k : (Math.random() * n) | 0;
+        const c = i % cols, r = (i / cols) | 0;
+        const f = field(c, r, t);
+        const x = c * g, y = r * g;
+        if (!all) ctx.clearRect(x, y, g, g);
+        if (f < 0.52) {
+          glyph[i] = -1;
+          continue;
+        }
+        // Mostly dots and ticks; denser glyphs only at the peaks.
+        const pick = Math.min(GLYPHS.length - 1, Math.floor(((f - 0.52) / 0.3) * 6 + hash(c, r) * 6));
+        glyph[i] = pick;
+        ctx.globalAlpha = Math.min(0.12, 0.045 + (f - 0.52) * 0.3);
+        ctx.drawImage(strip, pick * g, 0, g, g, x, y, g, g);
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    resize();
+    addEventListener('resize', resize);
+    if (reduce) return;
+
+    let timer = 0;
+    const tick = () => {
+      draw(performance.now());
+      timer = window.setTimeout(tick, 125);
+    };
+    const run = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(tick, 125);
+    };
+    document.addEventListener('visibilitychange', run);
+    run();
+  };
+  // After first paint, so it never competes with the page itself.
+  const go = () => ('requestIdleCallback' in window ? requestIdleCallback(start) : setTimeout(start, 200));
+  if (document.readyState === 'complete') go();
+  else addEventListener('load', go, { once: true });
+</script>
+
+<style>
+  .ascii-bg {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+  }
+</style>

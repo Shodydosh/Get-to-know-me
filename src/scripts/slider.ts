@@ -274,9 +274,10 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   // Cards are axis-aligned rectangles, so MSAA buys nothing; a 1.5 DPR cap keeps the fill
 // rate sane on phones (the clip is 1280 px wide anyway).
-  const renderer = new Renderer({ dpr: Math.min(devicePixelRatio, 1.5), alpha: false, antialias: false });
+  const renderer = new Renderer({ dpr: Math.min(devicePixelRatio, 1.5), alpha: true, premultipliedAlpha: true, antialias: false });
   const gl = renderer.gl;
-  gl.clearColor(23 / 255, 23 / 255, 23 / 255, 1);
+  // Transparent: the page's ASCII background shows between the cards.
+  gl.clearColor(0, 0, 0, 0);
   stage.prepend(gl.canvas);
 
   const camera = new Camera(gl, { left: -1, right: 1, top: 1, bottom: -1, near: 0.1, far: 10 });

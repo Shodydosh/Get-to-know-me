@@ -2,6 +2,7 @@
 import { Font } from 'astro:assets';
 import '../styles/global.css';
 import Hud from '../components/Hud.astro';
+import AsciiBg from '../components/AsciiBg.astro';
 import Footer from '../components/Footer.astro';
 import ReelPlayer from '../components/ReelPlayer.astro';
 import { t, localePath, type Lang } from '../i18n/t';
@@ -72,6 +73,7 @@ const og = new URL(ogImage ?? '/og-default.jpg', site).href;
   </head>
   <body>
     <a class="skip-link" href="#main">{t(lang, 'skip')}</a>
+    <AsciiBg />
     <Hud lang={lang} home={home} />
     <main id="main" tabindex="-1">
       <slot />
