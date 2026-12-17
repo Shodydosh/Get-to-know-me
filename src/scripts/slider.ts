@@ -98,16 +98,10 @@ const fragment = /* glsl */ `
     // between, cells switch on by an ordered-dither threshold and use lighter glyphs, with the
     // image still showing behind them, so the border feathers while every glyph stays crisp.
     vec2 px = vUv * uPlane;
-    // Mixed glyph sizes: 24 px blocks keep one big glyph or split into 12 px, which may split
-    // again into 6 px. Each block re-rolls its size on its own staggered clock (slices faster).
-    float cs = 2.0 * uCell + uCell; // 24 at uCell = 8
-    vec2 b0 = floor(px / cs);
-    float clock = uTime * mix(0.22, 0.9, slice);
-    if (hash(b0 + floor(clock + hash(b0 + 4.1) * 7.0) * 0.61) > 0.2) {
-      cs *= 0.5;
-      vec2 b1 = floor(px / cs);
-      if (hash(b1 + 9.3 + floor(clock * 1.3 + hash(b1 + 2.2) * 7.0) * 0.37) > 0.62) cs *= 0.5;
-    }
+    // One quiet grid (ref: TRACE): 8 px glyphs, with a sparse, fixed scatter of 16 px ones
+    // on the active work for scale contrast. Nothing re-rolls over time.
+    float cs = uCell * 2.0;
+    if (slice > 0.5 || hash(floor(px / cs) + 4.1) > 0.1) cs = uCell;
     vec2 cell = floor(px / cs);
     vec2 cellUv = (cell + 0.5) * cs / uPlane;
     vec2 cid = cell + cs * 13.7; // hash key, distinct across sizes
@@ -122,26 +116,20 @@ const fragment = /* glsl */ `
 
     // Pointer: an ink-drop lens; its radius breathes with the warp.
     if (uHover > 0.01) {
-      float r = 170.0 * uHover * (0.62 + 0.75 * warped(cellUv * aspect * 5.5 + 3.0, uTime * 1.6));
+      float r = 150.0 * uHover * (0.75 + 0.45 * warped(cellUv * aspect * 5.5 + 3.0, uTime * 0.9));
       float ld = length((cell + 0.5) * cs - uMouse);
       depth = max(depth, (r - ld) / (r * 0.55));
     }
 
     // Idle: a scan sweeps the card every 7 s and leaves a phosphor trail that thins out.
-    float sy = fract(uTime / 7.0) * 1.8 - 0.4;
+    float sy = fract(uTime / 10.0) * 2.4 - 0.7;
     float behind = (sy - cellUv.y) * uPlane.y / 12.0; // 12 px rows behind the leading edge
-    float trail = behind < 0.0 ? 0.0 : (behind < 2.0 ? 1.2 : 1.0 - (behind - 2.0) / 14.0 + (wf - 0.5) * 0.5);
+    float trail = behind < 0.0 ? 0.0 : (behind < 1.0 ? 1.0 : 0.85 - (behind - 1.0) / 9.0 + (wf - 0.5) * 0.4);
     depth = max(depth, uActive * trail);
 
     float z = clamp(depth, 0.0, 1.0);
     float on = step(bayer4(cid) * 0.92 + 0.04, z) * step(0.001, z);
 
-    // Slices: each column runs up or down at a speed that changes in bursts, and now and then a
-    // stretch of a column slips a few rows (sampled from elsewhere), like a bad scanline.
-    float colEpoch = floor(uTime * (0.25 + 0.6 * hash(vec2(cell.x, cs))) + hash(vec2(cell.x, 5.0)) * 9.0);
-    vec2 cep = vec2(cell.x + cs, colEpoch);
-    float slip = slice * step(0.82, hash(cep + 1.7)) * step(abs(cellUv.y - hash(cep + 2.9)), 0.18);
-    cellUv.y = fract(cellUv.y + slip * (hash(cep + 4.3) - 0.5) * 0.6);
 
     if (on > 0.5) {
       vec2 o = cs / uPlane;
@@ -158,7 +146,7 @@ const fragment = /* glsl */ `
       // Lighter glyphs toward the border, full density inside.
       float dens = clamp(lum * (1.15 + 0.6 * uActive), 0.0, 0.999) * mix(0.45, 1.0, smoothstep(0.0, 0.8, z));
       // Pick around the matching coverage, jittered per cell, so equal tones still vary.
-      float jit = (hash(cid * 0.73 + 11.0) - 0.5) * 5.0;
+      float jit = (hash(cid * 0.73 + 11.0) - 0.5) * 2.0;
       float idx = floor(dens * uDensity + jit);
       idx = clamp(idx, mix(1.0, uDensity * 0.12, z) * uActive + (1.0 - uActive), uDensity - 1.0);
       if (dens < 0.02 && uActive < 0.5) idx = 0.0;
@@ -172,29 +160,20 @@ const fragment = /* glsl */ `
 
       // Border cells decode, each at its own pace.
       float band = 1.0 - smoothstep(0.25, 0.7, z);
-      float tick = floor(uTime * (6.0 + 12.0 * hash(cid + 0.5)));
-      if (band > 0.05 && hash(cid + tick * 0.13) < band * 0.75) idx = 1.0 + floor(hash(cid * 1.31 + tick) * (uDensity - 1.0));
-
-      // Slices: every glyph flickers on its own random clock.
-      float ft = floor(uTime * (1.5 + 9.0 * hash(cid + 0.3)));
-      if (slice > 0.5 && hash(cid + ft * 0.71) < 0.3) idx = 1.0 + floor(hash(cid * 2.13 + ft) * (uDensity - 1.0));
+      float tick = floor(uTime * (4.0 + 5.0 * hash(cid + 0.5)));
+      if (band > 0.05 && hash(cid + tick * 0.13) < band * 0.4) idx = 1.0 + floor(hash(cid * 1.31 + tick) * (uDensity - 1.0));
 
       vec2 g = fract(px / cs);
       float mask = texture2D(tGlyphs, vec2((idx + g.x) / uGlyphs, 1.0 - g.y)).r;
-      // ...and a few drop out for a beat.
-      mask *= 1.0 - slice * step(hash(cid * 0.91 + floor(uTime * (2.0 + 4.0 * hash(cid + 8.0)))), 0.07);
 
-      // Rain heads on slices: direction and speed re-rolled each column epoch.
-      float dir = hash(cep + 0.4) > 0.5 ? 1.0 : -1.0;
-      float spd = 0.15 + 1.1 * hash(cep + 6.6);
-      float head = fract(dir * cellUv.y * 3.0 + uTime * spd + hash(cep + 3.3));
-      float pulse = smoothstep(0.78, 1.0, head) * slice;
-      float tip = step(0.975, head) * slice;
-      vec3 ink = mix(src * 1.35 + 0.06, mix(vec3(0.95), src * 1.6 + 0.1, 0.25) * (0.75 + 0.5 * lum), uActive);
-      ink *= (1.0 + pulse * 1.6 + band * 0.35 * uActive) * mix(1.0, 0.75, slice);
-      ink = mix(ink, vec3(0.95), tip * 0.8);
-      float red = band * step(hash(cid + tick * 0.37), 0.07) + step(0.996, hash(cid + floor(uTime * 4.0)))
-        + tip * step(0.7, hash(cep + 9.1));
+      // Slices: one slow, soft pulse runs down each column, speeds a little apart.
+      float spd = 0.05 + 0.07 * hash(vec2(cell.x, 3.1));
+      float pulse = smoothstep(0.7, 1.0, fract(cellUv.y * 1.2 + uTime * spd + hash(vec2(cell.x, 7.7)))) * slice;
+      // Monochrome ink: near-white on the active work, dim grey on slices (a hint of the image).
+      vec3 ink = mix(mix(vec3(lum), src, 0.35) * 1.3 + 0.05, vec3(0.93) * (0.7 + 0.45 * lum), uActive);
+      ink *= (1.0 + pulse * 0.6) * mix(1.0, 0.7, slice);
+      // Crimson stays rare: about 1 in 50 decoding cells.
+      float red = band * uActive * step(hash(cid + tick * 0.37), 0.02);
       ink = mix(ink, CRIMSON * 1.2, clamp(red, 0.0, 1.0));
       // Behind the glyphs: the image near the border, charcoal deeper in.
       vec3 bg = mix(color, vec3(0.09), smoothstep(0.35, 0.95, z)) * uActive;
