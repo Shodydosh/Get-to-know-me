@@ -63,10 +63,10 @@
         const x = Math.round(c * p), y = Math.round(r * p);
         if (!all) ctx.clearRect(x, y, d, d);
         // Tone: how far inside a patch this cell is; dots switch on by ordered dither.
-        const f = (fbm(c * 0.045 + t * 0.01, r * 0.06 - t * 0.007) - 0.5) / 0.2;
+        const f = (fbm(c * 0.045 + t * 0.01, r * 0.06 - t * 0.007) - 0.56) / 0.22;
         if (f <= bayer(c, r)) continue;
-        const accent = fbm(c * 0.02 - t * 0.004 + 40, r * 0.03 + 11) > 0.66;
-        ctx.globalAlpha = accent ? 0.28 : 0.13;
+        const accent = fbm(c * 0.02 - t * 0.004 + 40, r * 0.03 + 11) > 0.72;
+        ctx.globalAlpha = accent ? 0.22 : 0.09;
         ctx.fillStyle = accent ? ACCENT : INK;
         ctx.fillRect(x, y, d, d);
       }

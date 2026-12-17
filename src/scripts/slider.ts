@@ -115,7 +115,7 @@ const fragment = /* glsl */ `
       // the motion, only across bright spans and only inside the broken-down band.
       float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0);
       float row = floor(px.y / 2.0);
-      if (sp > 0.05 && z < 0.75 && hash(vec2(row, 9.1)) < 0.28 * sp) {
+      if (sp > 0.05 && z < 0.75 && hash(vec2(row, 9.1)) < 0.14 * sp) {
         float L = 40.0 + 180.0 * hash(vec2(row, 3.3)) * sp;
         float dir = uVelocity >= 0.0 ? -1.0 : 1.0;
         float off = hash(vec2(row, 5.7)) * L;
@@ -135,17 +135,15 @@ const fragment = /* glsl */ `
       // Slices drift slowly, like a flow map.
       dUv += slice * 0.03 * vec2(noise(vec2(dUv.x * 3.0, dUv.y * 4.0 + uTime * 0.12)) - 0.5,
                                  noise(vec2(dUv.y * 5.0 - uTime * 0.08, dUv.x * 2.0)) - 0.5);
-      float l = luma(sampleSrc(dUv)) * mix(1.7, 1.5, slice);
-      float on = step(bayer4(dc) * 0.92 + 0.06, l) * step(0.12, l); // shadows stay clean black
+      float l = luma(sampleSrc(dUv)) * mix(1.7, 1.15, slice);
+      float on = step(bayer4(dc) * 0.92 + 0.06, l) * step(mix(0.12, 0.2, slice), l); // shadows stay clean black
       vec2 g = fract(px / uCell) * uCell;
       float inDot = step(g.x, uCell - 2.0) * step(g.y, uCell - 2.0);
 
-      vec3 ink = l > 0.55 ? C_HI : C_MID;
-      // Slices: one slow pulse lifts each column to white, and drifting accent patches
-      // (the 10 %) hold a few areas, like the accent fields in the reference.
-      float pulse = smoothstep(0.82, 1.0, fract(dUv.y * 1.2 + uTime * (0.05 + 0.07 * hash(vec2(blk.x, 3.1))) + hash(vec2(blk.x, 7.7))));
-      ink = mix(ink, C_HI, pulse * slice);
-      float acc = step(0.92, slice) * step(0.67, warped(dUv * aspect * 1.3 + 9.0, uTime * 0.35));
+      vec3 ink = l > mix(0.55, 0.85, slice) ? C_HI : C_MID; // slices stay mostly grey
+      // Slices: a rare, slowly drifting accent field holds a few areas (the 10 %),
+      // like the red sun in the reference.
+      float acc = step(0.92, slice) * step(0.74, warped(dUv * aspect * 1.3 + 9.0, uTime * 0.35));
       // Active work: accent only on a few dots at the breaking edge.
       acc = max(acc, uActive * step(dz, 0.5) * step(hash(dc + floor(uTime * 3.0) * 0.17), 0.04));
       ink = mix(ink, ACCENT, acc);
