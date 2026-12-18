@@ -1,8 +1,9 @@
 /**
  * Home Works slider: an infinite horizontal strip in WebGL (OGL).
  * Focus view: the active work is large and clean, the rest are thin, dark, liquid slices.
- * Gallery view: the same sequence folded into a grid of 3 rows (2 on short phone screens),
- * filled column by column and repeated to fill the screen, so many works show at once.
+ * Gallery view: the same sequence folded into 3 rows, column by column, with alternate columns
+ * staggered by half a card (brick pattern), seen through a convex fisheye: the centre card is the
+ * largest (1.6x) and cards shrink and crowd toward the rim, like a ball you roll by dragging.
  * Scroll, drag, swipe and arrow keys move it (by columns in the gallery); it snaps after 220 ms idle.
  *
  * Every card is a "slot" s of one endless sequence (work = s mod n). A slot has a focus place
@@ -21,7 +22,7 @@ const vertex = /* glsl */ `
   uniform mat4 modelViewMatrix;
   uniform mat4 projectionMatrix;
   uniform float uHalfW;  // half the stage width, px
-  uniform float uRowY;   // centre line of the strip, px
+  uniform float uRowY;   // centre line of the strip (focus) or of the card (gallery), px
   uniform float uBend;   // how much taller the strip gets at the screen edges
   varying vec2 vUv;
   void main() {
@@ -49,6 +50,7 @@ const fragment = /* glsl */ `
   uniform vec2 uMouse;       // pointer on this card, px from its bottom-left
   uniform float uHover;      // 0..1, pixel lens strength under the pointer
   uniform float uScale;      // card size vs the focus card: keeps the edge warp light on small cards
+  uniform float uAlpha;      // card fade (repeats fade through the focus <-> gallery morph)
   varying vec2 vUv;
 
   // The palette, 60 / 30 / 10: near-black ground, grey + white dots, one red-orange accent.
@@ -212,6 +214,7 @@ const fragment = /* glsl */ `
     else if (open > 0.999) color = openLook(uv, px, aspect);
     else color = mix(closedLook(px), openLook(uv, px, aspect), open);
 
+    alpha *= uAlpha;
     gl_FragColor = vec4(color * alpha, alpha);
   }
 `;
@@ -306,6 +309,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     videoMix: number;
     scale: number;
     cell: number;
+    alpha: number;
+    rowY: number;
     tag: { el: HTMLSpanElement; shown: number };
   }
 
@@ -361,6 +366,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       uMouse: { value: [0, 0] },
       uHover: { value: 0 },
       uScale: { value: 1 },
+      uAlpha: { value: 1 },
       uHalfW: { value: 1 },
       uRowY: { value: 0 },
       uBend: { value: 0.2 },
@@ -384,7 +390,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     el.className = 'slice-tag mono';
     el.style.opacity = '0';
     tagLayer.append(el);
-    const card: Card = { mesh, slot: NaN, item: 0, active: 0, plane: [1, 1], videoMix: 0, scale: 1, cell: 5, tag: { el, shown: 0 } };
+    const card: Card = { mesh, slot: NaN, item: 0, active: 0, plane: [1, 1], videoMix: 0, scale: 1, cell: 5, alpha: 1, rowY: 0, tag: { el, shown: 0 } };
     mesh.visible = false;
     mesh.onBeforeRender(() => {
       const t = textures[card.item]!;
@@ -395,6 +401,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       u.uVideoMix!.value = card.videoMix;
       u.uScale!.value = card.scale;
       u.uCell!.value = card.cell;
+      u.uAlpha!.value = card.alpha;
+      u.uRowY!.value = card.rowY;
       const lens = card.active > 0.5 && view === 'focus' ? hover * card.active : 0;
       u.uHover!.value = lens;
       if (lens > 0) u.uMouse!.value = mouse;
@@ -407,6 +415,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     while (pool.length < size) pool.push(makeCard());
     pool.forEach((c) => (c.slot = NaN)); // the mapping changed: every mesh re-binds
   };
+  // Gallery-only cards for the extra row above and below each column (the staggered columns
+  // would otherwise leave half-card holes at the ends).
+  const extras: Card[] = [];
 
   // ---------------- state ----------------
   const url = new URL(location.href);
@@ -444,28 +455,44 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const y = isNarrow ? height * 0.03 : height * 0.02;
     const sliceW = Math.max(isNarrow ? 10 : 18, width * (isNarrow ? 0.02 : 0.03));
     const gap = isNarrow ? 6 : 10;
-    // Gallery grid: 3 rows of 16 : 9 cards in the band between the HUD and the caption; 2 rows
-    // when 3 would make cards under ~90 px tall (short landscape phones).
-    // (0.6 of the height on desktop: with the bend the grid still clears the HUD and caption.)
-    const band = height * (isNarrow ? 0.56 : 0.6);
-    let rows = 3;
-    let galleryH = (band - (rows - 1) * gap * 2) / rows;
-    if (galleryH < 90) {
-      rows = 2;
-      galleryH = (band - gap * 2) / rows;
+    // Gallery: a flat brick grid of 16 : 9 cards (3 rows of the sequence per column) mapped
+    // through a fisheye: screen pos = B * sin(u) * n / u, size = A * cos(u) * base, where n is the
+    // flat position over the sphere radius and u = |n|. Gaps shrink with the cards, so nothing
+    // overlaps; cards past u = pi/2 are behind the sphere and culled.
+    const A = 1.65; // centre card vs base size
+    const U_ROW = 0.62; // fisheye angle one row from the centre: lower = a flatter, calmer ball
+    const Bx = (width / 2) * 1.08; // the screen edge falls where cards are ~0.6x
+    const rows = 3;
+    let galleryW: number;
+    let galleryH: number;
+    let rowStep: number;
+    let By: number;
+    if (isNarrow) {
+      // Phones: the centre card is ~62 % of the screen width.
+      galleryW = (width * 0.62) / A;
+      galleryH = galleryW * (9 / 16);
+      rowStep = galleryH + gap;
+      By = (A * rowStep) / U_ROW;
+    } else {
+      By = height * 0.38; // the sphere's vertical radius: clears the HUD and the caption
+      rowStep = (By * U_ROW) / A;
+      galleryH = rowStep - gap;
+      galleryW = Math.min(galleryH * (16 / 9), width * 0.26);
+      galleryH = galleryW * (9 / 16);
     }
-    // Phones: 0.6 of the width, so the next column always peeks in.
-    let galleryW = Math.min(galleryH * (16 / 9), isNarrow ? width * 0.6 : Math.min(width * 0.3, 520));
-    galleryH = galleryW * (9 / 16);
-    const colW = galleryW + gap * 2;
-    const rowStep = galleryH + gap * 2;
+    const pitchX = galleryW + gap;
+    const Ax = Bx / A;
+    const Ay = By / A;
+    // Drag / wheel unit: one column as it moves through the middle of the sphere.
+    const colW = A * pitchX * 0.85;
     const mid = Math.floor((rows - 1) / 2); // the row the active work sits in
+    const gcols = Math.ceil((Ax * (Math.PI / 2)) / pitchX) + 1; // columns each side, up to the rim
     // Slots drawn each side of the centre: enough for the focus slices and the gallery columns.
     const firstX = activeW / 2 + gap + sliceW / 2;
     const reachF = Math.ceil((width / 2 - firstX) / (sliceW + gap)) + 3;
-    const reachG = rows * (Math.ceil(width / 2 / colW) + 2);
+    const reachG = rows * (gcols + 1);
     const reach = Math.max(reachF, reachG);
-    return { activeW, rowH, sliceW, gap, galleryW, galleryH, y, rows, colW, rowStep, mid, reach };
+    return { activeW, rowH, sliceW, gap, galleryW, galleryH, y, rows, colW, rowStep, mid, reach, A, Bx, By, Ax, Ay, pitchX, gcols };
   };
   let L = layout();
   // Gallery grid phase: slot s sits in column floor((s - phase) / rows), row (s - phase) mod rows.
@@ -489,7 +516,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     if (L.rows !== rowsNow) {
       rowsNow = L.rows;
       target = Math.round(target);
-      phase = target - L.mid;
+      if (view === 'gallery') phase = target - L.mid;
     }
     tagLayer.style.setProperty('--tag-max', `${Math.max(0, L.rowH - 24)}px`);
   };
@@ -500,7 +527,28 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   /** Nearest resting position: a work in focus, the middle row of a column in the gallery. */
   const snap = (t: number) => (view === 'gallery' ? phase + L.mid + L.rows * Math.round((t - phase - L.mid) / L.rows) : Math.round(t));
 
-  /** Centre (x, y) and size of slot s, in px, morphed between the focus strip and the grid. */
+  /** The gallery's scroll position, in columns. */
+  const colPos = () => (current - phase - L.mid) / L.rows;
+
+  /** Gallery place of grid cell (col, row): brick stagger, then the convex fisheye. */
+  const gplace = (col: number, row: number) => {
+    const cc = colPos();
+    const fx = (col - cc) * L.pitchX;
+    // Odd columns sit half a card lower; the whole grid rises by the same half card as an odd
+    // column reaches the centre, so the centred column always has a card dead centre.
+    const lift = (L.rowStep / 2) * (1 - Math.cos(Math.PI * cc)) * 0.5;
+    const fy = ((L.rows - 1) / 2 - row) * L.rowStep - (mod(col, 2) ? L.rowStep / 2 : 0) + lift;
+    const nx = fx / L.Ax;
+    const ny = fy / L.Ay;
+    const uu = Math.hypot(nx, ny);
+    if (uu >= Math.PI / 2 - 0.02) return { x: 0, y: L.y, k: 0, fade: 0 };
+    const f = uu < 1e-4 ? 1 : Math.sin(uu) / uu;
+    const k = L.A * Math.cos(uu);
+    // Cards near the rim fade out before they get speck-small.
+    return { x: L.Bx * f * nx, y: L.y + L.By * f * ny, k, fade: smooth(clamp((k - 0.22) / 0.18, 0, 1)) };
+  };
+
+  /** Centre (x, y), size and fade of slot s, morphed between the focus strip and the gallery. */
   const place = (s: number) => {
     const d = s - current;
     const a = Math.abs(d);
@@ -509,15 +557,31 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const fx = Math.sign(d) * (a < 1 ? a * first : first + (a - 1) * (L.sliceW + L.gap));
     const fw = a < 1 ? mix(L.activeW, L.sliceW, smooth(a)) : L.sliceW;
     // gallery: columns scroll with current, one column per `rows` slots
-    const k = s - phase;
-    const col = Math.floor(k / L.rows);
-    const row = k - col * L.rows;
-    const gx = (col - (current - phase - L.mid) / L.rows) * L.colW;
-    const gy = L.y + ((L.rows - 1) / 2 - row) * L.rowStep;
+    const kk = s - phase;
+    const col = Math.floor(kk / L.rows);
+    const g = gplace(col, kk - col * L.rows);
     const v = smooth(viewMix);
-    return { d, x: mix(fx, gx, v), y: mix(L.y, gy, v), w: mix(fw, L.galleryW, v), h: mix(L.rowH, L.galleryH, v) };
+    let m = v;
+    let alpha = mix(1, g.fade, v);
+    // Repeats farther than ~2 slots fade out and back in at their new place instead of flying
+    // across the screen, so the morph stays calm.
+    if (a > 2.5 && v > 0 && v < 1) {
+      m = v < 0.5 ? 0 : 1;
+      alpha = Math.abs(2 * v - 1) * (v < 0.5 ? 1 : g.fade);
+    }
+    return {
+      d,
+      item: itemOf(s),
+      alpha,
+      k: g.k,
+      x: mix(fx, g.x, m),
+      y: mix(L.y, g.y, m),
+      w: mix(fw, L.galleryW * g.k, m),
+      h: mix(L.rowH, L.galleryH * g.k, m),
+      gm: m,
+    };
   };
-  type Placed = ReturnType<typeof place> & { s: number };
+  type Placed = ReturnType<typeof place>;
   let drawn: Placed[] = [];
 
   const setActive = (index: number) => {
@@ -644,7 +708,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const click = (e: PointerEvent) => {
     const h = hit(e);
     if (!h) return;
-    if (Math.abs(h.d) < 0.5 || view === 'gallery') location.href = items[itemOf(h.s)]!.href;
+    if (Math.abs(h.d) < 0.5 || view === 'gallery') location.href = items[h.item]!.href;
     else nudge(h.d);
   };
 
@@ -692,7 +756,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   // View toggle, kept in ?view=
   views.hidden = false;
   const setView = (next: View, animate = true) => {
-    if (next === 'gallery' && view !== 'gallery') {
+    if (next === 'gallery' && (view !== 'gallery' || !animate)) {
       // The centred work becomes the middle row of the centre column.
       target = Math.round(target);
       phase = target - L.mid;
@@ -785,37 +849,46 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     }
 
     const v = smooth(viewMix);
-    u.uBend!.value = (narrow() ? 0.1 : 0.2) * mix(1, 0.6, v); // the grid bends more gently
+    // Focus: the concave strip. Gallery: a slight convex foreshortening of each card instead.
+    u.uBend!.value = mix(narrow() ? 0.1 : 0.2, -0.06, v);
     pool.forEach((c) => (c.mesh.visible = false));
+    extras.forEach((c) => (c.mesh.visible = false));
     drawn = [];
+    const show = (card: Card, p: Placed) => {
+      const on = p.alpha > 0.01 && p.w > 2 && Math.abs(p.x) - p.w / 2 < width / 2 + 20 && Math.abs(p.y - L.y) - p.h / 2 < height / 2 + 20;
+      card.mesh.visible = on;
+      if (!on) return false;
+      drawn.push(p);
+      card.mesh.position.set(p.x, p.y, 0);
+      card.mesh.renderOrder = Math.abs(p.d) < 0.5 ? 1 : 0; // the centred card stays on top in the morph
+      card.mesh.scale.set(p.w, p.h, 1);
+      card.plane = [p.w, p.h];
+      card.alpha = p.alpha;
+      card.rowY = mix(L.y, p.y, p.gm);
+      // Edge warp and breakdown grid follow each card's size in the gallery.
+      card.scale = mix(1, 0.5 * p.k, p.gm);
+      card.cell = p.gm > 0.5 ? (p.k > 1.2 ? 4 : 3) : 5;
+      return true;
+    };
     const s0 = Math.floor(current) - L.reach;
     for (let s = s0; s <= s0 + 2 * L.reach + 1; s++) {
       const p = place(s);
       const card = pool[mod(s, pool.length)]!;
       if (card.slot !== s) {
         card.slot = s;
-        card.item = itemOf(s);
+        card.item = p.item;
         card.videoMix = 0;
         card.tag.el.textContent = `${pad(card.item + 1)} ${items[card.item]!.title}`;
       }
-      const on = Math.abs(p.x) - p.w / 2 < width / 2 + 20 && Math.abs(p.y - L.y) - p.h / 2 < height / 2 + 20;
-      card.mesh.visible = on;
       const tag = card.tag;
-      if (!on) {
+      if (!show(card, p)) {
         if (tag.shown !== 0) {
           tag.el.style.opacity = '0';
           tag.shown = 0;
         }
         continue;
       }
-      drawn.push({ ...p, s });
-      card.mesh.position.set(p.x, p.y, 0);
-      card.mesh.renderOrder = Math.abs(p.d) < 0.5 ? 1 : 0; // the centred card stays on top in the morph
-      card.mesh.scale.set(p.w, p.h, 1);
       card.active = Math.max(viewMix, 1 - clamp(Math.abs(p.d) * 2, 0, 1));
-      card.plane = [p.w, p.h];
-      card.scale = mix(1, 0.5, v); // gallery cards: half the edge warp
-      card.cell = v > 0.5 ? 3 : 5; // and a finer dot grid in the breakdown
       const isVideo = card.item === videoFor && Math.abs(p.d) < 0.5 && videoReady;
       card.videoMix = mix(card.videoMix, isVideo ? 1 : 0, 1 - Math.pow(0.88, dt));
 
@@ -832,7 +905,25 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
         tag.el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
       }
     }
-    u.uRowY!.value = L.y;
+    // The extra row above and below each column (gallery only; fades in with the view).
+    if (viewMix > 0.5) {
+      const cc = Math.round(colPos());
+      const need = 2 * (2 * L.gcols + 1);
+      while (extras.length < need) extras.push(makeCard());
+      const fade = smooth(clamp((viewMix - 0.5) * 2, 0, 1));
+      let e = 0;
+      for (let col = cc - L.gcols; col <= cc + L.gcols; col++) {
+        for (const row of [-1, L.rows]) {
+          const g = gplace(col, row);
+          const card = extras[e++]!;
+          const item = itemOf(phase + col * L.rows + row);
+          card.item = item;
+          card.active = 1;
+          card.videoMix = 0;
+          show(card, { d: 99, item, alpha: fade * g.fade, k: g.k, x: g.x, y: g.y, w: L.galleryW * g.k, h: L.galleryH * g.k, gm: 1 });
+        }
+      }
+    }
     u.uTime!.value = now / 1000;
     u.uVelocity!.value = velocity;
     if (videoReady) u.uVideo!.value = [video.videoWidth || 1280, video.videoHeight || 720];
