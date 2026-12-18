@@ -1,4 +1,10 @@
 ---
+/**
+ * First-visit loader: the SHOD NGUYEN wordmark scrambles in as an ASCII field (src/scripts/ascii.ts)
+ * over the counter, then scatters and fades into the slider. ≤ 1.5 s in total, skipped on repeat
+ * visits and under reduced motion; the slider boots underneath the whole time.
+ */
+import { SITE } from '../site';
 import { t, type Lang } from '../i18n/t';
 
 interface Props {
@@ -18,7 +24,8 @@ const { lang } = Astro.props;
   }
 </script>
 
-<div class="loader" role="status" aria-label={t(lang, 'loader.label')} data-loader>
+<div class="loader" role="status" aria-label={t(lang, 'loader.label')} data-loader data-name={SITE.name.toUpperCase()}>
+  <canvas class="loader-ascii" aria-hidden="true" data-loader-ascii></canvas>
   <span class="loader-count mono" data-loader-count>000</span>
   <span class="loader-bar" aria-hidden="true"><span data-loader-bar></span></span>
 </div>
@@ -35,6 +42,33 @@ const { lang } = Astro.props;
     let ready = document.readyState === 'complete';
     addEventListener('load', () => (ready = true), { once: true });
 
+    // The ASCII wordmark loads on its own (first visits only) and never holds the loader up.
+    type Field = import('../scripts/ascii').Ascii;
+    let field: Field | null = null;
+    let dissolving = false;
+    const canvas = loader.querySelector<HTMLCanvasElement>('[data-loader-ascii]');
+    if (canvas)
+      import('../scripts/ascii')
+        .then(({ mountAscii, fitTextSource }) => {
+          if (finished) return;
+          field = mountAscii(canvas, {
+            source: fitTextSource(loader.dataset.name ?? '', 0.84, 0.34),
+            cell: (w) => Math.max(4, Math.min(7, w / 200)),
+            ramp: ' .:-=+*#', // the same quiet ramp as the About title
+            floor: 0.12,
+            hi: 0.5,
+            accent: 0.025,
+            shimmer: 0.03,
+            intro: 520,
+          });
+        })
+        .catch(() => {});
+    const dissolve = () => {
+      if (dissolving || !field) return;
+      dissolving = true;
+      field.dissolve(560).then(() => field?.destroy());
+    };
+
     let finished = false;
     const finish = () => {
       if (finished) return;
@@ -42,6 +76,7 @@ const { lang } = Astro.props;
       try {
         sessionStorage.setItem('sh0d:loaded', '1');
       } catch {}
+      dissolve();
       loader.classList.add('is-done');
       setTimeout(() => (root.dataset.loaded = ''), 300);
     };
@@ -53,6 +88,8 @@ const { lang } = Astro.props;
       const elapsed = now - start;
       // Ease toward 90 % until the page is ready, then run to 100.
       const target = ready || elapsed > MAX ? 1 : 0.9;
+      // The glyphs start to scatter a little before the fade, so they dissolve into the slider.
+      if (elapsed > MAX - 260) dissolve();
       const p = Math.min(target, 1 - Math.pow(1 - Math.min(elapsed / MAX, 1), 3));
       if (count) count.textContent = String(Math.round(p * 100)).padStart(3, '0');
       if (bar) bar.style.transform = `scaleX(${p})`;
@@ -80,6 +117,17 @@ const { lang } = Astro.props;
   }
   .loader.is-done {
     opacity: 0;
+  }
+  .loader-ascii {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .loader-count,
+  .loader-bar {
+    position: relative;
   }
   .loader-count {
     font-size: var(--step-2);
