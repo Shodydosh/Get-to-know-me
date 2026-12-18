@@ -194,13 +194,14 @@ const fragment = /* glsl */ `
     return color;
   }
 
-  // Thin + centred on the nearest corner (the About portrait's marks): 1 px arms, light grey.
+  // A tiny, hairline + centred on the nearest corner (sh0d: "siêu nhỏ siêu mỏng", half the
+  // first size): ~0.5 px arms about 3 px long, light grey.
   float cornerMark() {
     vec2 c = vec2(vUv.x < 0.5 ? 0.0 : 1.0, vUv.y < 0.5 ? 0.0 : 1.0);
     vec2 d = abs((vUv - c) * uPlane);
-    float arm = 6.5 * clamp(uScale / 0.6, 0.6, 1.0);
-    float h = (1.0 - smoothstep(0.3, 0.8, d.y)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.x));
-    float v = (1.0 - smoothstep(0.3, 0.8, d.x)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.y));
+    float arm = 3.25 * clamp(uScale / 0.6, 0.6, 1.0);
+    float h = (1.0 - smoothstep(0.1, 0.45, d.y)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.x));
+    float v = (1.0 - smoothstep(0.1, 0.45, d.x)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.y));
     return max(h, v) * 0.6 * uAlpha;
   }
 
@@ -476,7 +477,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       u.uAlpha!.value = card.alpha;
       u.uRowY!.value = card.rowY;
       u.uBend!.value = card.bend;
-      u.uPad!.value = card.gallery ? 8 : 0;
+      u.uPad!.value = card.gallery ? 5 : 0;
       u.uVelocity!.value = f.vel;
       u.uDir!.value = f.dir;
       const lens = !card.gallery && card.active > 0.5 && view === 'focus' ? hover * card.active : 0;
