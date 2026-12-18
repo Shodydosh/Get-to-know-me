@@ -12,6 +12,15 @@ export interface SliderItem {
   webm: string | null;
 }
 
+/** One still for the Home gallery: its work (index into the SliderItem list) and two sizes. */
+export interface SliderStill {
+  work: number;
+  small: string;
+  large: string;
+  w: number;
+  h: number;
+}
+
 /**
  * Shared view-transition-name for a work's title, so it morphs between the Home caption,
  * the /works list and the project heading. Built from the slug in the work's URL.

@@ -1,20 +1,17 @@
 /**
  * Home Works slider: an infinite horizontal strip in WebGL (OGL).
  * Focus view: the active work is large and clean, the rest are thin, dark, liquid slices.
- * Gallery view: the sequence turned upright as the centre column of a grid that scrolls up / down,
- * with the columns beside it continuing the sequence and alternate columns staggered by half a
- * card (brick pattern), seen through a convex fisheye: the centre card is the largest (1.65x) and
- * cards shrink and crowd toward the rim. Columns never move sideways.
- * Scroll, drag, swipe and arrow keys move it (sideways in focus, up / down in the gallery); it
- * snaps after 220 ms idle.
+ * Scroll, drag, swipe and arrow keys move it; it snaps to a work after 220 ms idle. Every card
+ * is a "slot" s of one endless sequence (work = s mod n); meshes come from a small pool, one per
+ * slot in range; textures are one per work, shared by every repeat.
  *
- * Every card is a "slot" s of one endless sequence (work = s mod n). A slot has a focus place
- * (distance s - current along the strip) and a gallery place (row s of the centre column), and the view
- * switch simply morphs each slot between the two. Meshes come from a small pool, one per slot
- * in range; textures are one per work, shared by every repeat.
+ * Gallery view: a separate scene of the works' stills only (no clips, no text): an endless brick
+ * grid (alternate columns half a card lower) seen through a convex fisheye, so the centre card is
+ * the largest (1.65x) and cards shrink toward every edge. It drags freely in 2D with a throw
+ * and glides to a stop without snapping. The two views crossfade; each keeps its own position.
  */
 import { Renderer, Camera, Transform, Plane, Program, Mesh, Texture } from 'ogl';
-import { workTransitionName, type SliderItem } from '../lib/slider';
+import { workTransitionName, type SliderItem, type SliderStill } from '../lib/slider';
 
 type View = 'focus' | 'gallery';
 
@@ -53,7 +50,7 @@ const fragment = /* glsl */ `
   uniform float uHover;      // 0..1, pixel lens strength under the pointer
   uniform float uScale;      // card size vs the focus card: keeps the edge warp light on small cards
   uniform float uAlpha;      // card fade (repeats fade through the focus <-> gallery morph)
-  uniform float uVertical;   // 0 = the strip moves sideways (focus), 1 = up / down (gallery)
+  uniform vec2 uDir;         // unit direction the motion comes from (+x = the strip moving left)
   varying vec2 vUv;
 
   // The palette, 60 / 30 / 10: near-black ground, grey + white dots, one red-orange accent.
@@ -130,8 +127,8 @@ const fragment = /* glsl */ `
     // The fronts only exist above amount 0.1: at rest, skip the costly warped fBm entirely.
     if (amount > 0.1) {
       float wf = warped(blkUv * aspect * 2.4, uTime);
-      // The edge moving first breaks first: left / right in focus, top / bottom in the gallery.
-      float lead = mix(uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x, uVelocity >= 0.0 ? 1.0 - blkUv.y : blkUv.y, uVertical);
+      // The edge moving first breaks first, in whatever direction the cards move.
+      float lead = dot(blkUv - 0.5, uDir) + 0.5;
       depth = min((amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28, 0.55);
     }
     // Hover lens: a clean square mosaic only (sh0d found the dotted, noisy lens ugly), no dots,
@@ -158,12 +155,12 @@ const fragment = /* glsl */ `
     if (bayer4(blk) * 0.3 < z) {
       color = sampleSrc(blkUv);
       // Pixel sort while moving: some 2 px rows smear into sorted streaks behind the motion.
-      // Sideways streaks only: none while the gallery moves up / down.
-      float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0) * (1.0 - uVertical);
+      // Sideways streaks only, so they fade out as the motion turns vertical.
+      float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0) * abs(uDir.x);
       float row = floor(px.y / 2.0);
       if (sp > 0.05 && z < 0.75 && hash(vec2(row, 9.1)) < 0.05 * sp) {
         float L = 30.0 + 80.0 * hash(vec2(row, 3.3)) * sp;
-        float dir = uVelocity >= 0.0 ? -1.0 : 1.0;
+        float dir = uDir.x >= 0.0 ? -1.0 : 1.0;
         float off = hash(vec2(row, 5.7)) * L;
         float x = px.x * dir + off;
         float f = fract(x / L);
@@ -257,7 +254,7 @@ async function prewarmProgram(gl: WebGLRenderingContext | WebGL2RenderingContext
   gl.deleteProgram(prog);
 }
 
-export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
+export async function mountSlider(root: HTMLElement, items: SliderItem[], stills: SliderStill[] = []) {
   const stage = root.querySelector<HTMLElement>('[data-stage]')!;
   const strip = root.querySelector<HTMLElement>('[data-strip]')!;
   const captionTitle = root.querySelector<HTMLElement>('[data-caption-title]')!;
@@ -265,6 +262,10 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const captionMetaRow = captionMeta.parentElement!;
   let captionShown = -1;
   const counter = root.querySelector<HTMLElement>('[data-counter]')!;
+  const counterBox = counter.parentElement!;
+  const stillsLabel = root.querySelector<HTMLElement>('[data-caption-stills]')!;
+  const stillsTitle = root.querySelector<HTMLElement>('[data-stills-title]')!;
+  const stillsCount = root.querySelector<HTMLElement>('[data-stills-count]')!;
   const views = root.querySelector<HTMLElement>('[data-views]')!;
   const n = items.length;
 
@@ -305,10 +306,21 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
 
   const canWebm = video.canPlayType('video/webm; codecs="vp9"') !== '';
 
+  /** A texture with its source size. `at` = when its image reached the GPU (0 = not yet). */
+  interface Tex {
+    tex: Texture;
+    w: number;
+    h: number;
+    large: boolean;
+    asked: boolean;
+    at: number;
+  }
   interface Card {
     mesh: Mesh;
-    slot: number; // the sequence slot this mesh shows (NaN = none yet)
+    slot: number; // the focus slot this mesh shows (NaN = none yet)
     item: number;
+    t: Tex;
+    gallery: boolean;
     active: number;
     plane: number[];
     videoMix: number;
@@ -316,7 +328,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     cell: number;
     alpha: number;
     rowY: number;
-    tag: { el: HTMLSpanElement; shown: number };
+    bend: number;
+    tag: { el: HTMLSpanElement; shown: number } | null;
   }
 
   // Decoded images wait here and go to the GPU one per frame, so start-up never stacks
@@ -324,14 +337,18 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const uploads: (() => void)[] = [];
   // Decoded off the main thread and already flipped (OGL textures default to flipY, which
   // WebGL ignores for ImageBitmap), so the upload is a plain copy. Falls back to <img>.
-  const loadTexture = (src: string, tex: Texture) => {
+  const loadTexture = (src: string, tex: Texture, done?: () => void) => {
     const viaImg = () => {
       const img = new Image();
       img.decoding = 'async';
       img.crossOrigin = 'anonymous';
       img.src = src;
       img.decode().then(
-        () => uploads.push(() => (tex.image = img)),
+        () =>
+          uploads.push(() => {
+            tex.image = img;
+            done?.();
+          }),
         () => {},
       );
     };
@@ -339,14 +356,30 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     fetch(src)
       .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
       .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none' }))
-      .then((bmp) => uploads.push(() => (tex.image = bmp as unknown as HTMLImageElement)), viaImg);
+      .then(
+        (bmp) =>
+          uploads.push(() => {
+            tex.image = bmp as unknown as HTMLImageElement;
+            done?.();
+          }),
+        viaImg,
+      );
   };
 
-  const textures = items.map((it) => {
+  const textures: Tex[] = items.map((it) => {
     const tex = new Texture(gl, { generateMipmaps: false });
     loadTexture(it.small, tex);
-    return { tex, large: false, w: it.w, h: it.h };
+    return { tex, large: false, w: it.w, h: it.h, asked: true, at: 1 };
   });
+  // Gallery stills: requested only as their cards come into view (see the loop).
+  const stillTex: Tex[] = stills.map((st) => ({
+    tex: new Texture(gl, { generateMipmaps: false }),
+    w: st.w,
+    h: st.h,
+    large: false,
+    asked: false,
+    at: 0,
+  }));
 
   // One shader program for every card (one compile); per-card values are set just before each draw.
   await prewarmProgram(gl, vertex, fragment);
@@ -372,7 +405,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       uHover: { value: 0 },
       uScale: { value: 1 },
       uAlpha: { value: 1 },
-      uVertical: { value: 0 },
+      uDir: { value: [1, 0] },
       uHalfW: { value: 1 },
       uRowY: { value: 0 },
       uBend: { value: 0.2 },
@@ -387,19 +420,28 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   tagLayer.setAttribute('aria-hidden', 'true');
   stage.append(tagLayer);
 
-  // Mesh pool: slot s uses pool[s mod pool.length]; the pool is kept larger than the range of
-  // slots drawn in a frame, so a mesh (and its smoothed state) stays with its slot.
-  const pool: Card[] = [];
-  const makeCard = () => {
+  // Per-frame values the shader reads for each scene.
+  const fx = { vel: 0, dir: [1, 0] as number[] };
+  const gfx = { vel: 0, dir: [1, 0] as number[] };
+
+  const makeCard = (gallery = false) => {
     const mesh = new Mesh(gl, { geometry, program });
-    const el = document.createElement('span');
-    el.className = 'slice-tag mono';
-    el.style.opacity = '0';
-    tagLayer.append(el);
-    const card: Card = { mesh, slot: NaN, item: 0, active: 0, plane: [1, 1], videoMix: 0, scale: 1, cell: 5, alpha: 1, rowY: 0, tag: { el, shown: 0 } };
+    let tag: Card['tag'] = null;
+    if (!gallery) {
+      const el = document.createElement('span');
+      el.className = 'slice-tag mono';
+      el.style.opacity = '0';
+      tagLayer.append(el);
+      tag = { el, shown: 0 };
+    }
+    const card: Card = {
+      mesh, slot: NaN, item: 0, t: textures[0]!, gallery, active: 0, plane: [1, 1], videoMix: 0,
+      scale: 1, cell: 5, alpha: 1, rowY: 0, bend: 0.2, tag,
+    };
     mesh.visible = false;
     mesh.onBeforeRender(() => {
-      const t = textures[card.item]!;
+      const t = card.t;
+      const f = card.gallery ? gfx : fx;
       u.tMap!.value = t.tex;
       u.uImage!.value = [t.w, t.h];
       u.uPlane!.value = card.plane;
@@ -409,30 +451,39 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       u.uCell!.value = card.cell;
       u.uAlpha!.value = card.alpha;
       u.uRowY!.value = card.rowY;
-      const lens = card.active > 0.5 && view === 'focus' ? hover * card.active : 0;
+      u.uBend!.value = card.bend;
+      u.uVelocity!.value = f.vel;
+      u.uDir!.value = f.dir;
+      const lens = !card.gallery && card.active > 0.5 && view === 'focus' ? hover * card.active : 0;
       u.uHover!.value = lens;
       if (lens > 0) u.uMouse!.value = mouse;
     });
     mesh.setParent(scene);
     return card;
   };
+  // Focus mesh pool: slot s uses pool[s mod pool.length]; the pool is kept larger than the
+  // range of slots drawn in a frame, so a mesh (and its smoothed state) stays with its slot.
+  const pool: Card[] = [];
   const ensurePool = (size: number) => {
     if (pool.length >= size) return;
     while (pool.length < size) pool.push(makeCard());
     pool.forEach((c) => (c.slot = NaN)); // the mapping changed: every mesh re-binds
   };
-  // Gallery-only cards for the columns beside the centre one.
-  const extras: Card[] = [];
+  // Gallery meshes: re-bound to grid cells every frame (no per-cell state).
+  const gcards: Card[] = [];
 
   // ---------------- state ----------------
   const url = new URL(location.href);
   const narrow = () => innerWidth < 640;
+  const M = stills.length;
   let view: View = (url.searchParams.get('view') as View) || (narrow() ? 'gallery' : 'focus');
   if (view !== 'focus' && view !== 'gallery') view = 'focus';
+  if (!M) view = 'focus';
   let viewMix = view === 'gallery' ? 1 : 0; // animated 0 = focus, 1 = gallery
   let viewFrom = viewMix;
   let viewStart = 0;
 
+  // Focus strip
   let current = 0; // position, in cards
   let target = 0;
   let speed = 0; // cards per frame (spring state)
@@ -444,7 +495,16 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const mouse: [number, number] = [0, 0];
   let lastInput = 0;
   let activeIndex = -1;
-  let activeSlot = 0;
+
+  // Gallery globe: a free 2D offset in grid cells (x = columns, y = rows), no snapping.
+  const gPos = [0, 0];
+  const gTarget = [0, 0];
+  const gSpeed = [0, 0];
+  const gDragVel = [0, 0];
+  let gVelS = 0; // smoothed speed for the breakdown, cells per frame
+  let gActive: [number, number] = [0, 0]; // the cell the label names
+  let gShown = -1;
+
   let width = 0;
   let height = 0;
   let running = true;
@@ -461,7 +521,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const y = isNarrow ? height * 0.03 : height * 0.02;
     const sliceW = Math.max(isNarrow ? 10 : 18, width * (isNarrow ? 0.02 : 0.03));
     const gap = isNarrow ? 6 : 10;
-    // Gallery: a flat brick grid of 16 : 9 cards that scrolls up / down, mapped through a
+    // Gallery: a flat brick grid of 16 : 9 stills, endless both ways, mapped through a
     // fisheye: screen pos = B * sin(u) * n / u, size = A * cos(u) * base, where n is the flat position
     // over the sphere radius and u = |n|. Gaps shrink with the cards, so nothing overlaps;
     // cards past u = pi/2 are behind the sphere and culled.
@@ -488,15 +548,16 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const pitchX = galleryW + gap;
     const Ax = Bx / A;
     const Ay = By / A;
-    // Drag / wheel unit: one row as it moves through the middle of the sphere.
-    const rowUnit = A * rowStep * 0.85;
+    // Drag units: one cell as it moves through the middle of the sphere, so the centre card
+    // stays under the finger.
+    const unitX = A * pitchX;
+    const unitY = A * rowStep;
     const grows = Math.ceil((Ay * (Math.PI / 2)) / rowStep) + 1; // rows each side, up to the rim
     const gcols = Math.ceil((Ax * (Math.PI / 2)) / pitchX) + 1; // columns each side, up to the rim
-    // Slots drawn each side of the centre: enough for the focus slices and the gallery's centre column.
+    // Focus slots drawn each side of the centre.
     const firstX = activeW / 2 + gap + sliceW / 2;
-    const reachF = Math.ceil((width / 2 - firstX) / (sliceW + gap)) + 3;
-    const reach = Math.max(reachF, grows + 1);
-    return { activeW, rowH, sliceW, gap, galleryW, galleryH, y, rowUnit, rowStep, grows, reach, A, Bx, By, Ax, Ay, pitchX, gcols };
+    const reach = Math.ceil((width / 2 - firstX) / (sliceW + gap)) + 3;
+    return { activeW, rowH, sliceW, gap, galleryW, galleryH, y, unitX, unitY, rowStep, grows, reach, A, Bx, By, Ax, Ay, pitchX, gcols };
   };
   let L = layout();
 
@@ -510,72 +571,89 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     camera.bottom = -height / 2;
     camera.orthographic();
     u.uHalfW!.value = width / 2;
-    u.uBend!.value = narrow() ? 0.1 : 0.2;
     L = layout();
     ensurePool(2 * L.reach + 6);
     tagLayer.style.setProperty('--tag-max', `${Math.max(0, L.rowH - 24)}px`);
   };
 
   const mod = (a: number, b: number) => ((a % b) + b) % b;
-  /** The work index of a sequence slot. */
+  /** The work index of a focus slot. */
   const itemOf = (s: number) => mod(s, n);
-  /** Nearest resting position: one work (focus) or one row (gallery) dead centre. */
   const snap = (t: number) => Math.round(t);
 
-  // Gallery grid: the centre column (col 0) is the sequence itself, slot s in row s, so it walks
-  // through the works in order as it scrolls; the columns beside it continue the sequence
-  // `stride` works on per column, so no card shows the same work as its neighbours (n > 3).
-  const stride = n > 3 ? Math.max(2, Math.floor(n / 2)) : Math.min(2, n - 1);
-  const gridItem = (col: number, row: number) => mod(row + col * stride, n);
+  // Gallery cell (col, row) shows still (row + col * stride) mod M. Stills arrive dealt one work
+  // at a time, so the rows already alternate works; the stride is picked so the cells around
+  // any card (1 above / below, stride - 1 .. stride + 1 beside) never repeat its still and,
+  // where the counts allow, never show the same work.
+  const stride = (() => {
+    if (M < 4) return 1;
+    let best = 2;
+    let bestCost = Infinity;
+    for (let k = 2; k <= M - 2; k++) {
+      let cost = Math.abs(k - M / 3) * 0.01;
+      for (const d of [1, k - 1, k, k + 1]) {
+        if (mod(d, M) === 0) cost += 1000;
+        for (let i = 0; i < M; i++) if (stills[i]!.work === stills[mod(i + d, M)]!.work) cost += 1;
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = k;
+      }
+    }
+    return best;
+  })();
+  const stillOf = (col: number, row: number) => mod(row + col * stride, M);
 
   /** Gallery place of grid cell (col, row): brick stagger, then the convex fisheye. */
   const gplace = (col: number, row: number) => {
-    // Columns stay put; rows scroll up / down with `current`. Odd columns sit half a card lower.
-    const fx = col * L.pitchX;
-    const fy = -(row - current) * L.rowStep - (mod(col, 2) ? L.rowStep / 2 : 0);
-    const nx = fx / L.Ax;
-    const ny = fy / L.Ay;
+    // Odd columns sit half a card lower; the whole grid slides with the free 2D offset.
+    const fxx = (col - gPos[0]!) * L.pitchX;
+    const fyy = -(row - gPos[1]!) * L.rowStep - (mod(col, 2) ? L.rowStep / 2 : 0);
+    const nx = fxx / L.Ax;
+    const ny = fyy / L.Ay;
     const uu = Math.hypot(nx, ny);
-    if (uu >= Math.PI / 2 - 0.02) return { x: 0, y: L.y, k: 0, fade: 0 };
+    if (uu >= Math.PI / 2 - 0.02) return { x: 0, y: L.y, k: 0, fade: 0, r: uu };
     const f = uu < 1e-4 ? 1 : Math.sin(uu) / uu;
     const k = L.A * Math.cos(uu);
     // Cards near the rim fade out before they get speck-small.
-    return { x: L.Bx * f * nx, y: L.y + L.By * f * ny, k, fade: smooth(clamp((k - 0.22) / 0.18, 0, 1)) };
+    return { x: L.Bx * f * nx, y: L.y + L.By * f * ny, k, fade: smooth(clamp((k - 0.22) / 0.18, 0, 1)), r: uu };
+  };
+  /** Flat distance (px) of cell (col, row) from the centre: the label names the nearest. */
+  const cellDist = (col: number, row: number) =>
+    Math.hypot((col - gPos[0]!) * L.pitchX, (row - gPos[1]! + (mod(col, 2) ? 0.5 : 0)) * L.rowStep);
+  const nearestCell = (): [number, number] => {
+    let best: [number, number] = [0, 0];
+    let bd = Infinity;
+    for (const col of [Math.floor(gPos[0]!), Math.ceil(gPos[0]!)]) {
+      const row = Math.round(gPos[1]! + (mod(col, 2) ? 0.5 : 0));
+      const d = cellDist(col, row);
+      if (d < bd) {
+        bd = d;
+        best = [col, row];
+      }
+    }
+    return best;
   };
 
-  /** Centre (x, y), size and fade of slot s, morphed between the focus strip and the gallery. */
+  /** Focus place of slot s: the open card in the middle, thin slices either side. */
   const place = (s: number) => {
     const d = s - current;
     const a = Math.abs(d);
-    // focus
     const first = L.activeW / 2 + L.gap + L.sliceW / 2;
-    const fx = Math.sign(d) * (a < 1 ? a * first : first + (a - 1) * (L.sliceW + L.gap));
-    const fw = a < 1 ? mix(L.activeW, L.sliceW, smooth(a)) : L.sliceW;
-    // gallery: the centre column
-    const g = gplace(0, s);
-    const v = smooth(viewMix);
-    let m = v;
-    let alpha = mix(1, g.fade, v);
-    // Repeats farther than ~2 slots fade out and back in at their new place instead of flying
-    // across the screen, so the morph stays calm.
-    if (a > 2.5 && v > 0 && v < 1) {
-      m = v < 0.5 ? 0 : 1;
-      alpha = Math.abs(2 * v - 1) * (v < 0.5 ? 1 : g.fade);
-    }
-    return {
-      d,
-      item: itemOf(s),
-      alpha,
-      k: g.k,
-      x: mix(fx, g.x, m),
-      y: mix(L.y, g.y, m),
-      w: mix(fw, L.galleryW * g.k, m),
-      h: mix(L.rowH, L.galleryH * g.k, m),
-      gm: m,
-    };
+    const x = Math.sign(d) * (a < 1 ? a * first : first + (a - 1) * (L.sliceW + L.gap));
+    const w = a < 1 ? mix(L.activeW, L.sliceW, smooth(a)) : L.sliceW;
+    return { d, item: itemOf(s), x, y: L.y, w, h: L.rowH };
   };
-  type Placed = ReturnType<typeof place>;
-  let drawn: Placed[] = [];
+  interface Hit {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    d: number;
+    item: number;
+    still: number;
+  }
+  let drawn: Hit[] = [];
 
   const setActive = (index: number) => {
     if (index === activeIndex) return;
@@ -603,8 +681,10 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     video.pause();
     video.src = canWebm && it.webm ? it.webm : it.mp4;
     videoTexture.image = video;
-    video.play().catch(() => {});
+    if (!videoHeld) video.play().catch(() => {});
   };
+  // The clip pauses while the gallery covers the focus scene.
+  let videoHeld = false;
 
   // ---------------- input ----------------
   // The "drag or scroll" hint goes away after the first real interaction, for the session.
@@ -624,15 +704,27 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     lastInput = performance.now();
     touched();
   };
+  const gNudge = (dx: number, dy: number) => {
+    gTarget[0] = gTarget[0]! + dx;
+    gTarget[1] = gTarget[1]! + dy;
+    lastInput = performance.now();
+    touched();
+  };
 
   stage.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? height : 1;
-      // Gallery: either axis scrolls the grid up / down, a row per L.rowUnit px.
-      nudge(clamp((d * unit) / (view === 'gallery' ? L.rowUnit : 420), -0.6, 0.6));
+      if (view === 'gallery') {
+        // Wheel: up / down; shift + wheel or a trackpad's sideways swipe: left / right.
+        const sx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+        const sy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
+        gNudge(clamp((sx * unit) / L.unitX, -0.6, 0.6), clamp((sy * unit) / L.unitY, -0.6, 0.6));
+        return;
+      }
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      nudge(clamp((d * unit) / 420, -0.6, 0.6));
     },
     { passive: false },
   );
@@ -648,12 +740,11 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   });
   stage.addEventListener('pointermove', (e) => {
     if (dragX === null) {
-      // Pointer over the centred card opens it; anywhere else drags.
-      // Focus: the centred card opens, anywhere else drags. Gallery: every card opens.
+      // Focus: the centred card opens, anywhere else drags. Gallery: every still opens its work.
       const h = hit(e);
-      const onActive = Boolean(h && Math.abs(h.d) < 0.5);
+      const onActive = Boolean(h && view === 'focus' && Math.abs(h.d) < 0.5);
       stage.style.cursor = h && (onActive || view === 'gallery') ? 'pointer' : 'grab';
-      hoverTarget = onActive && view === 'focus' && e.pointerType === 'mouse' ? 1 : 0;
+      hoverTarget = onActive && e.pointerType === 'mouse' ? 1 : 0;
       if (onActive && h) {
         const rect = stage.getBoundingClientRect();
         lastMove = performance.now();
@@ -668,8 +759,16 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     dragX = e.clientX;
     dragY = e.clientY;
     dragMoved += Math.hypot(dx, dy);
-    // Focus drags sideways; the gallery drags up / down.
-    const step = view === 'gallery' ? -dy / L.rowUnit : -dx / (L.sliceW + L.gap + 60);
+    if (view === 'gallery') {
+      // Free drag: the globe follows the pointer both ways.
+      const sx = -dx / L.unitX;
+      const sy = -dy / L.unitY;
+      gDragVel[0] = mix(gDragVel[0]!, sx, 0.4);
+      gDragVel[1] = mix(gDragVel[1]!, sy, 0.4);
+      gNudge(sx, sy);
+      return;
+    }
+    const step = -dx / (L.sliceW + L.gap + 60);
     dragVel = mix(dragVel, step, 0.4);
     nudge(step);
   });
@@ -677,9 +776,20 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     if (dragX === null) return;
     dragX = null;
     if (dragMoved < 6) click(e);
-    // Throw: carry the drag speed on, then snap (capped at ~1.5 cards / rows).
+    else if (view === 'gallery') {
+      // Throw: the globe carries on in the drag's direction and glides to a stop (no snap).
+      const t = 16;
+      const vx = gDragVel[0]! * t;
+      const vy = gDragVel[1]! * t;
+      const len = Math.hypot(vx, vy);
+      const cap = len > 3 ? 3 / len : 1;
+      gNudge(vx * cap, vy * cap);
+    }
+    // Throw: carry the drag speed on, then snap (capped at ~1.5 cards).
     else target += clamp(dragVel * 14, -1.5, 1.5);
     dragVel = 0;
+    gDragVel[0] = 0;
+    gDragVel[1] = 0;
   };
   stage.addEventListener('pointerup', (e) => {
     stage.style.cursor = '';
@@ -688,7 +798,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   stage.addEventListener('pointercancel', () => (dragX = null));
   stage.addEventListener('pointerleave', () => (hoverTarget = 0));
 
-  /** The card under the pointer (as drawn last frame), with its slot and distance. */
+  /** The card under the pointer (as drawn last frame). */
   const hit = (e: PointerEvent) => {
     const rect = stage.getBoundingClientRect();
     const px = e.clientX - rect.left - width / 2;
@@ -702,7 +812,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   const click = (e: PointerEvent) => {
     const h = hit(e);
     if (!h) return;
-    if (Math.abs(h.d) < 0.5 || view === 'gallery') location.href = items[h.item]!.href;
+    if (view === 'gallery') {
+      if (h.still >= 0) location.href = items[stills[h.still]!.work]!.href;
+    } else if (Math.abs(h.d) < 0.5) location.href = items[h.item]!.href;
     else nudge(h.d);
   };
 
@@ -711,7 +823,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   addEventListener('pageswap', (e: Event) => {
     const ev = e as Event & { viewTransition?: unknown; activation?: { entry?: { url?: string } } };
     const to = ev.activation?.entry?.url;
-    if (!ev.viewTransition || !to) return;
+    if (!ev.viewTransition || !to || view !== 'focus') return;
     const it = items[activeIndex];
     if (it && new URL(to).pathname === new URL(it.href, location.href).pathname) {
       captionTitle.style.viewTransitionName = workTransitionName(it.href);
@@ -721,12 +833,16 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   // Arrow keys anywhere on Home (except in form fields and the reel dialog).
   addEventListener('keydown', (e) => {
     if (e.target instanceof Element && e.target.closest('input, textarea, select, dialog[open]')) return;
-    // Gallery: up / down step a row (left / right too); focus: left / right step a work.
-    const g = view === 'gallery';
-    const step =
-      e.key === 'ArrowRight' || (g && e.key === 'ArrowDown') ? 1 : e.key === 'ArrowLeft' || (g && e.key === 'ArrowUp') ? -1 : 0;
+    if (view === 'gallery') {
+      // One cell each way.
+      const k = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+      if (!k) return;
+      e.preventDefault();
+      gNudge(k[0]!, k[1]!);
+      return;
+    }
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
-    if (g && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) e.preventDefault();
     target = snap(target) + step;
     lastInput = performance.now();
     touched();
@@ -746,11 +862,11 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     lastInput = performance.now();
   });
 
-  // View toggle, kept in ?view=
-  views.hidden = false;
+  // View toggle, kept in ?view=. The two views are separate scenes that crossfade; each keeps
+  // its own position.
+  views.hidden = !M;
   const setView = (next: View, animate = true) => {
     view = next;
-    target = snap(target);
     viewFrom = viewMix;
     viewStart = animate ? performance.now() : 0;
     if (!animate) viewMix = next === 'gallery' ? 1 : 0;
@@ -758,6 +874,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       b.setAttribute('aria-pressed', String(b.dataset.setView === next));
     });
     root.dataset.view = next;
+    hoverTarget = 0;
     if (!animate) return; // initial state: leave the URL alone
     const u = new URL(location.href);
     if (next === 'gallery') u.searchParams.set('view', 'gallery');
@@ -766,7 +883,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   };
   views.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-set-view]');
-    if (b) setView(b.dataset.setView as View);
+    if (b && b.dataset.setView !== view) setView(b.dataset.setView as View);
   });
   setView(view, false);
 
@@ -777,6 +894,20 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   let dpr = renderer.dpr;
   let slowAcc = 0;
   let slowN = 0;
+  let labelShown = -1;
+  let controlsShown = -1;
+
+  /** One step of the damped spring (fixed 1-frame steps, so a slow frame never overshoots). */
+  const spring = (pos: number, tgt: number, vel: number, k: number, dt: number): [number, number] => {
+    const c = 2 * Math.sqrt(k) * 1.05; // just over critical: no bounce
+    for (let left = dt; left > 0; left -= 1) {
+      const h = Math.min(1, left);
+      vel += ((tgt - pos) * k - vel * c) * h;
+      pos += vel * h;
+    }
+    if (Math.abs(tgt - pos) < 1e-4 && Math.abs(vel) < 1e-4) return [tgt, 0];
+    return [pos, vel];
+  };
 
   const frame = (now: number) => {
     if (!running) return;
@@ -784,46 +915,57 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     const dt = Math.min((now - last) / 16.667, 4);
     last = now;
 
-    // Snap to the nearest card (row in the gallery) after 220 ms idle; the spring makes the
-    // move itself smooth.
+    // Focus: snap to the nearest card after 220 ms idle; the spring makes the move smooth.
+    // Tighter while dragging so the strip stays under the finger, softer otherwise.
     if (now - lastInput > 220 && dragX === null) target = snap(target);
-    // Damped spring (fixed 1-frame steps, so a slow frame never overshoots). Tighter while
-    // dragging so the strip stays under the finger, softer otherwise for a calm settle.
     const k = dragX === null ? 0.022 : 0.14;
-    const c = 2 * Math.sqrt(k) * 1.05; // just over critical: no bounce
-    for (let left = dt; left > 0; left -= 1) {
-      const h = Math.min(1, left);
-      speed += ((target - current) * k - speed * c) * h;
-      current += speed * h;
-    }
-    if (Math.abs(target - current) < 1e-4 && Math.abs(speed) < 1e-4) {
-      current = target;
-      speed = 0;
-    }
+    [current, speed] = spring(current, target, speed, k, dt);
     shaderVel = mix(shaderVel, speed, 1 - Math.pow(0.82, dt));
+    // Gallery: the same spring per axis, no snapping; the soft one is the throw's glide.
+    for (const a of [0, 1]) [gPos[a], gSpeed[a]] = spring(gPos[a]!, gTarget[a]!, gSpeed[a]!, k, dt);
+    const gs = Math.hypot(gSpeed[0]!, gSpeed[1]!);
+    gVelS = mix(gVelS, gs, 1 - Math.pow(0.82, dt));
     // The lens hides while the strip moves and grows back once it settles.
     const lensGoal = dragX === null && Math.abs(speed) < 0.01 ? hoverTarget : 0;
     hover = mix(hover, lensGoal, 1 - Math.pow(0.86, dt));
     const velocity = clamp(shaderVel, -1, 1);
-
-    if (viewStart) {
-      const p = clamp((now - viewStart) / 600, 0, 1);
-      const eased = 1 - Math.pow(1 - p, 3);
-      viewMix = mix(viewFrom, view === 'gallery' ? 1 : 0, eased);
-      if (p >= 1) viewStart = 0;
+    fx.vel = velocity;
+    fx.dir = [velocity >= 0 ? 1 : -1, 0];
+    // Breakdown in the gallery: gentler, and led by the edge facing the drag.
+    gfx.vel = clamp(gVelS * 0.7, 0, 1);
+    if (gs > 1e-4) {
+      const dx = gSpeed[0]! * L.pitchX;
+      const dy = -gSpeed[1]! * L.rowStep;
+      const len = Math.hypot(dx, dy);
+      gfx.dir = [dx / len, dy / len];
     }
 
-    // The gallery keeps its centred row a little past halfway, so a slow scroll never makes the
-    // caption flick between two works.
-    if (view !== 'gallery' || Math.abs(current - activeSlot) > 0.6 || Math.abs(target - current) < 0.05) activeSlot = Math.round(current);
-    setActive(itemOf(activeSlot));
+    if (viewStart) {
+      const p = clamp((now - viewStart) / 480, 0, 1);
+      viewMix = mix(viewFrom, view === 'gallery' ? 1 : 0, 1 - Math.pow(1 - p, 3));
+      if (p >= 1) viewStart = 0;
+    }
+    // Crossfade: the old scene fades out a little ahead of the new one, both with a slight scale.
+    const fA = 1 - smooth(clamp(viewMix / 0.6, 0, 1));
+    const gA = smooth(clamp((viewMix - 0.4) / 0.6, 0, 1));
+    const fS = 1 - 0.03 * smooth(viewMix);
+    const gS = 0.96 + 0.04 * smooth(viewMix);
+
+    if (fA <= 0 && !videoHeld) {
+      videoHeld = true;
+      video.pause();
+    } else if (fA > 0 && videoHeld) {
+      videoHeld = false;
+      if (videoFor >= 0) video.play().catch(() => {});
+    }
+
+    setActive(itemOf(Math.round(current)));
 
     // Caption follows the centred card opening: as its vertical name tag fades, the
     // horizontal title rises in, then the info line; closing plays it backwards.
     const open = 1 - clamp(Math.abs(current - Math.round(current)) * 2, 0, 1);
-    const vis = Math.max(viewMix, smooth(clamp((open - 0.45) / 0.4, 0, 1)));
-    const q = Math.round(vis * 50) / 50;
-    const metaVis = Math.round(Math.max(viewMix, smooth(clamp((open - 0.65) / 0.35, 0, 1))) * 50) / 50;
+    const q = Math.round(smooth(clamp((open - 0.45) / 0.4, 0, 1)) * fA * 50) / 50;
+    const metaVis = Math.round(smooth(clamp((open - 0.65) / 0.35, 0, 1)) * fA * 50) / 50;
     if (q * 100 + metaVis !== captionShown) {
       captionShown = q * 100 + metaVis;
       captionTitle.style.opacity = String(q);
@@ -831,100 +973,161 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
       captionMetaRow.style.opacity = String(metaVis);
       captionMetaRow.style.transform = `translate3d(0, ${((1 - metaVis) * 6).toFixed(1)}px, 0)`;
     }
+    const lq = Math.round(gA * 50) / 50;
+    if (lq !== labelShown) {
+      labelShown = lq;
+      stillsLabel.style.opacity = String(lq);
+      stillsLabel.style.transform = `translate3d(0, ${((1 - lq) * 6).toFixed(1)}px, 0)`;
+    }
+    const cq = Math.round(fA * 50) / 50;
+    if (cq !== controlsShown) {
+      controlsShown = cq;
+      counterBox.style.opacity = String(cq);
+    }
 
-    if (videoReady && video.readyState >= 2 && (!rvfc || videoFrameNew)) {
+    if (!videoHeld && videoReady && video.readyState >= 2 && (!rvfc || videoFrameNew)) {
       videoTexture.needsUpdate = true;
       videoFrameNew = false;
     }
 
-    const v = smooth(viewMix);
-    // Focus: the concave strip. Gallery: a slight convex foreshortening of each card instead.
-    u.uBend!.value = mix(narrow() ? 0.1 : 0.2, -0.06, v);
-    u.uVertical!.value = v;
     pool.forEach((c) => (c.mesh.visible = false));
-    extras.forEach((c) => (c.mesh.visible = false));
+    gcards.forEach((c) => (c.mesh.visible = false));
     drawn = [];
-    const show = (card: Card, p: Placed) => {
-      const on = p.alpha > 0.01 && p.w > 2 && Math.abs(p.x) - p.w / 2 < width / 2 + 20 && Math.abs(p.y - L.y) - p.h / 2 < height / 2 + 20;
-      card.mesh.visible = on;
-      if (!on) return false;
-      drawn.push(p);
-      card.mesh.position.set(p.x, p.y, 0);
-      card.mesh.renderOrder = Math.abs(p.d) < 0.5 ? 1 : 0; // the centred card stays on top in the morph
-      card.mesh.scale.set(p.w, p.h, 1);
-      card.plane = [p.w, p.h];
-      card.alpha = p.alpha;
-      card.rowY = mix(L.y, p.y, p.gm);
-      // Edge warp and breakdown grid follow each card's size in the gallery.
-      card.scale = mix(1, 0.5 * p.k, p.gm);
-      card.cell = p.gm > 0.5 ? (p.k > 1.2 ? 4 : 3) : 5;
-      return true;
-    };
+    let busy = false;
+    const onScreen = (x: number, y: number, w: number, h: number) =>
+      w > 2 && Math.abs(x) - w / 2 < width / 2 + 20 && Math.abs(y - L.y) - h / 2 < height / 2 + 20;
+
+    // ---- focus scene ----
     const s0 = Math.floor(current) - L.reach;
     for (let s = s0; s <= s0 + 2 * L.reach + 1; s++) {
-      const p = place(s);
       const card = pool[mod(s, pool.length)]!;
+      const tag = card.tag!;
+      const p = place(s);
       if (card.slot !== s) {
         card.slot = s;
         card.item = p.item;
+        card.t = textures[p.item]!;
         card.videoMix = 0;
-        card.tag.el.textContent = `${pad(card.item + 1)} ${items[card.item]!.title}`;
+        tag.el.textContent = `${pad(card.item + 1)} ${items[card.item]!.title}`;
       }
-      const tag = card.tag;
-      if (!show(card, p)) {
+      const x = p.x * fS;
+      const y = L.y;
+      const w = p.w * fS;
+      const h = p.h * fS;
+      const on = fA > 0.01 && onScreen(x, y, w, h);
+      card.mesh.visible = on;
+      if (!on) {
         if (tag.shown !== 0) {
           tag.el.style.opacity = '0';
           tag.shown = 0;
         }
         continue;
       }
-      card.active = Math.max(viewMix, 1 - clamp(Math.abs(p.d) * 2, 0, 1));
+      if (view === 'focus') drawn.push({ x, y, w, h, d: p.d, item: p.item, still: -1 });
+      card.mesh.position.set(x, y, 0);
+      card.mesh.renderOrder = 0;
+      card.mesh.scale.set(w, h, 1);
+      card.plane = [w, h];
+      card.alpha = fA;
+      card.rowY = L.y;
+      card.bend = narrow() ? 0.1 : 0.2;
+      card.scale = 1;
+      card.cell = 5;
+      card.active = 1 - clamp(Math.abs(p.d) * 2, 0, 1);
       const isVideo = card.item === videoFor && Math.abs(p.d) < 0.5 && videoReady;
       card.videoMix = mix(card.videoMix, isVideo ? 1 : 0, 1 - Math.pow(0.88, dt));
 
       // Name tag: top of the slice, centred on it; fades out as the slice opens.
-      const o = 0.5 * clamp(1 - card.active * 2.5, 0, 1) * clamp(1 - viewMix * 3, 0, 1);
-      const q = Math.round(o * 20) / 20;
-      if (q !== tag.shown) {
-        tag.el.style.opacity = String(q);
-        tag.shown = q;
+      const o = 0.5 * clamp(1 - card.active * 2.5, 0, 1) * fA;
+      const tq = Math.round(o * 20) / 20;
+      if (tq !== tag.shown) {
+        tag.el.style.opacity = String(tq);
+        tag.shown = tq;
       }
-      if (q > 0) {
-        const tx = width / 2 + p.x - 6; // 12 px line box
-        const ty = height / 2 - p.y - p.h / 2 + 10;
+      if (tq > 0) {
+        const tx = width / 2 + x - 6; // 12 px line box
+        const ty = height / 2 - y - h / 2 + 10;
         tag.el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
       }
     }
-    // The columns beside the centre one (gallery only; they fade in with the view).
-    if (viewMix > 0.5) {
-      const r0 = Math.round(current);
-      const need = 2 * L.gcols * (2 * L.grows + 3);
-      while (extras.length < need) extras.push(makeCard());
-      const fade = smooth(clamp((viewMix - 0.5) * 2, 0, 1));
+
+    // ---- gallery scene: stills on the free globe ----
+    if (gA > 0.001 && M) {
+      const need = (2 * L.gcols + 1) * (2 * L.grows + 3);
+      while (gcards.length < need) gcards.push(makeCard(true));
+      const c0 = Math.round(gPos[0]!);
+      const r0 = Math.round(gPos[1]!);
       let e = 0;
-      for (let col = -L.gcols; col <= L.gcols; col++) {
-        if (col === 0) continue;
+      let asked = false;
+      for (let col = c0 - L.gcols; col <= c0 + L.gcols; col++) {
         for (let row = r0 - L.grows - 1; row <= r0 + L.grows + 1; row++) {
           const g = gplace(col, row);
-          const card = extras[e++]!;
           if (g.fade <= 0) continue;
-          const item = gridItem(col, row);
-          card.item = item;
+          const x = g.x * gS;
+          const y = L.y + (g.y - L.y) * gS;
+          const w = L.galleryW * g.k * gS;
+          const h = L.galleryH * g.k * gS;
+          if (!onScreen(x, y, w, h)) continue;
+          const si = stillOf(col, row);
+          const st = stillTex[si]!;
+          // Small sizes load as their cards come into view, one request per frame; the
+          // decoded images then go to the GPU one per frame (see `uploads`).
+          if (!st.asked) {
+            if (asked) continue;
+            asked = true;
+            st.asked = true;
+            loadTexture(stills[si]!.small, st.tex, () => (st.at = performance.now()));
+            continue;
+          }
+          if (!st.at) continue;
+          const lf = clamp((now - st.at) / 350, 0, 1);
+          if (lf < 1) busy = true;
+          const card = gcards[e++]!;
+          card.t = st;
+          card.mesh.visible = true;
+          card.mesh.position.set(x, y, 0);
+          card.mesh.renderOrder = 0;
+          card.mesh.scale.set(w, h, 1);
+          card.plane = [w, h];
+          card.alpha = gA * g.fade * smooth(lf);
+          card.rowY = y;
+          card.bend = -0.06; // a slight convex foreshortening of each card
+          card.scale = 0.5 * g.k;
+          card.cell = g.k > 1.2 ? 4 : 3;
           card.active = 1;
           card.videoMix = 0;
-          show(card, { d: 99, item, alpha: fade * g.fade, k: g.k, x: g.x, y: g.y, w: L.galleryW * g.k, h: L.galleryH * g.k, gm: 1 });
+          if (view === 'gallery') drawn.push({ x, y, w, h, d: 99, item: -1, still: si });
         }
+      }
+      if (asked) busy = true;
+
+      // The label names the still nearest the centre; it only moves on once another is clearly
+      // nearer, so a slow drag never makes it flick.
+      const nc = nearestCell();
+      if ((nc[0] !== gActive[0] || nc[1] !== gActive[1]) && cellDist(nc[0], nc[1]) < cellDist(gActive[0], gActive[1]) * 0.8) {
+        gActive = nc;
+      }
+      const si = stillOf(gActive[0], gActive[1]);
+      if (si !== gShown) {
+        gShown = si;
+        stillsTitle.textContent = items[stills[si]!.work]!.title;
+        stillsCount.textContent = pad(si + 1);
+      }
+      // At rest, the centred still swaps to its large size (once).
+      const st = stillTex[si]!;
+      if (gs === 0 && dragX === null && st.at && !st.large) {
+        st.large = true;
+        loadTexture(stills[si]!.large, st.tex);
       }
     }
     u.uTime!.value = now / 1000;
-    u.uVelocity!.value = velocity;
     if (videoReady) u.uVideo!.value = [video.videoWidth || 1280, video.videoHeight || 720];
 
     // At rest (nothing moving, no lens or view change) the only motion is the slow slice
     // drift and the 25 fps clip, so ~30 fps is enough and halves the GPU load.
     const settled =
-      dragX === null && speed === 0 && !viewStart && Math.abs(hover - hoverTarget) < 0.01 &&
-      Math.abs(velocity) < 0.002 && !(hover > 0.01 && now - lastMove < 250);
+      dragX === null && speed === 0 && gs === 0 && !busy && !viewStart && Math.abs(hover - hoverTarget) < 0.01 &&
+      Math.abs(velocity) < 0.002 && gVelS < 0.002 && !(hover > 0.01 && now - lastMove < 250);
     if (!settled || now - lastRender > 30) {
       renderer.render({ scene, camera });
       lastRender = now;
@@ -950,7 +1153,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
     if (running) {
       last = performance.now();
       requestAnimationFrame(frame);
-      video.play().catch(() => {});
+      if (!videoHeld) video.play().catch(() => {});
     } else {
       video.pause();
     }

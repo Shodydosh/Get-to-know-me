@@ -1,8 +1,9 @@
 ---
 import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
 import { localePath, t, type Lang } from '../i18n/t';
 import type { Work } from '../lib/works';
-import type { SliderItem } from '../lib/slider';
+import type { SliderItem, SliderStill } from '../lib/slider';
 
 interface Props {
   lang: Lang;
@@ -28,6 +29,23 @@ const items: SliderItem[] = await Promise.all(
       mp4: w.clip.mp4,
       webm: w.clip.webm ?? null,
     };
+  }),
+);
+
+// Gallery: the works' stills only, dealt round-robin (one still of each work in turn) so
+// neighbours in the globe come from different works.
+const perWork = works.map((w, i) => w.stills.map((img) => ({ img, work: i })));
+const dealt: { img: ImageMetadata; work: number }[] = [];
+for (let k = 0; k < Math.max(0, ...perWork.map((s) => s.length)); k++) {
+  perWork.forEach((s) => s[k] && dealt.push(s[k]));
+}
+const stills: SliderStill[] = await Promise.all(
+  dealt.map(async ({ img, work }): Promise<SliderStill> => {
+    const [small, large] = await Promise.all([
+      getImage({ src: img, width: 640, format: 'webp', quality: 70 }),
+      getImage({ src: img, width: 1600, format: 'webp', quality: 78 }),
+    ]);
+    return { work, small: small.src, large: large.src, w: img.width, h: img.height };
   }),
 );
 
@@ -80,6 +98,14 @@ const pad = (n: number) => String(n).padStart(2, '0');
               {items[0]!.year} · {items[0]!.cats}
             </span>
           </span>
+          {/* Gallery label (slider.ts fills and shows it): the centred still's work, STILLS, n / M. */}
+          <span class="caption-stills mono" data-caption-stills>
+            <span class="muted" data-stills-title />
+            <span>
+              {t(lang, 'slider.stills')} <span data-stills-count>01</span>
+              <span class="muted"> / {pad(stills.length)}</span>
+            </span>
+          </span>
         </div>
 
         <div class="controls mono">
@@ -99,16 +125,18 @@ const pad = (n: number) => String(n).padStart(2, '0');
         </div>
 
         <script type="application/json" data-slider-items set:html={JSON.stringify(items)} />
+        <script type="application/json" data-slider-stills set:html={JSON.stringify(stills)} />
       </>
     )
   }
 </section>
 
 <script>
-  import type { SliderItem } from '../lib/slider';
+  import type { SliderItem, SliderStill } from '../lib/slider';
 
   const root = document.querySelector<HTMLElement>('[data-slider]');
   const json = root?.querySelector('[data-slider-items]')?.textContent;
+  const stillsJson = root?.querySelector('[data-slider-stills]')?.textContent;
 
   function webglOk() {
     try {
@@ -121,12 +149,13 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
   if (root && json) {
     const items = JSON.parse(json) as SliderItem[];
+    const stills = JSON.parse(stillsJson || '[]') as SliderStill[];
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduce && webglOk()) {
       // Start WebGL after the page has painted, so it never competes with first paint.
       const start = () =>
         import('../scripts/slider')
-          .then(({ mountSlider }) => mountSlider(root, items))
+          .then(({ mountSlider }) => mountSlider(root, items, stills))
           .catch((err) => {
             console.error('[slider] falling back to the CSS strip', err);
             root.classList.remove('is-gl');
@@ -271,6 +300,19 @@ const pad = (n: number) => String(n).padStart(2, '0');
   }
   .caption-title,
   .caption-meta {
+    will-change: opacity, transform;
+  }
+  /* Gallery label: sits where the meta line is; slider.ts crossfades it with the title. */
+  .caption-stills {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    display: flex;
+    gap: var(--s-3);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    pointer-events: none;
     will-change: opacity, transform;
   }
   .caption-title {
