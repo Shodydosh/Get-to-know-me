@@ -1,23 +1,22 @@
 /**
- * /dither/about-band.png — a wide 10 : 3 band across the About portrait (eyes level) as a
- * dot-matrix dither (hands over the eyes, upside down), for the poster layout. The photo on the page shows the same crop.
+ * /dither/about-band.png: the whole About portrait as a dot-matrix dither. The page crops it with
+ * object-fit: cover at the same object-position as the photo, so the two layers always line up
+ * at any band shape (2 : 1 on desktop, 4 : 5 on phones) and nothing is stretched.
  */
 import type { APIRoute } from 'astro';
 import { ditherPng } from '../../lib/dither';
 
-/** Size of `src/assets/portrait.jpg`. */
-export const PORTRAIT = { width: 1334, height: 2000 } as const;
-/** Source crop in the portrait (10 : 3); the page's object-position matches it. */
-export const BAND = { left: 0, top: 1050, width: 1334, height: 400 } as const;
+/** `src/assets/portrait.jpg` is 1334 x 2000 (2 : 3); the dither keeps that aspect. */
+export const DITHER = { cols: 267, rows: 400, pitch: 6, dot: 4 } as const;
+/** Vertical focus of the band crop (hands, eyes, hairline), shared by the dither and the photo. */
+export const BAND_Y = '67%';
 
 export const GET: APIRoute = async () => {
   const png = await ditherPng('src/assets/portrait.jpg', {
-    cols: 300,
-    rows: 90,
-    pitch: 6,
-    dot: 4,
-    region: BAND,
-    gamma: 1.9, // the new photo is high-key on the hands and face: darken mids so the fingers read
+    ...DITHER,
+    gamma: 1.4, // darken mids so the fingers read on the bright hands and face
+    floor: 0.06, // keep the dark sleeves and cuff buttons as faint grey dots
+    accent: 0.08, // a few red dots where light breaks into shadow
   });
   return new Response(new Uint8Array(png), { headers: { 'Content-Type': 'image/png' } });
 };

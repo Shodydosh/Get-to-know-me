@@ -24,11 +24,24 @@ export interface DitherOptions {
   gamma?: number;
   /** Luminance below which a cell stays empty, so shadows read as clean black. */
   floor?: number;
+  /**
+   * Share (0..1) of strong-edge dots drawn in the accent red, the "breaking edge" marks of the
+   * design direction. Deterministic per cell, so builds are stable. 0 = none (default).
+   */
+  accent?: number;
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const HI = [0xf8, 0xf8, 0xf8];
 const MID = [0x88, 0x88, 0x88];
+const ACCENT = [0xff, 0x1e, 0x00];
+
+/** Stable 0..1 hash of a cell. */
+const cellHash = (r: number, c: number) => {
+  let h = (r * 374761393 + c * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
 
 const cache = new Map<string, Buffer>();
 
@@ -63,12 +76,19 @@ export async function ditherPng(src: string, o: DitherOptions): Promise<Buffer> 
   const out = Buffer.alloc(W * H * 4); // transparent
   const gamma = o.gamma ?? 1;
   const floor = o.floor ?? 0.12;
+  const accent = o.accent ?? 0;
+  const lum = (r: number, c: number) => data[Math.min(o.rows - 1, Math.max(0, r)) * o.cols + Math.min(o.cols - 1, Math.max(0, c))]! / 255;
   for (let r = 0; r < o.rows; r++) {
     for (let c = 0; c < o.cols; c++) {
       const l = Math.pow(data[r * o.cols + c]! / 255, gamma);
       const thr = (BAYER[(r & 3) * 4 + (c & 3)]! / 16) * 0.92 + 0.06;
       if (l < floor || l < thr) continue;
-      const rgb = l > 0.55 ? HI : MID;
+      let rgb = l > 0.55 ? HI : MID;
+      if (accent > 0) {
+        // Edge strength: how far the cell's tone jumps against its neighbours.
+        const e = Math.max(Math.abs(lum(r, c + 2) - lum(r, c - 2)), Math.abs(lum(r + 2, c) - lum(r - 2, c)));
+        if (e > 0.45 && cellHash(r, c) < accent) rgb = ACCENT;
+      }
       for (let y = 0; y < o.dot; y++) {
         let i = ((r * o.pitch + y) * W + c * o.pitch) * 4;
         for (let x = 0; x < o.dot; x++, i += 4) {
@@ -81,7 +101,7 @@ export async function ditherPng(src: string, o: DitherOptions): Promise<Buffer> 
     }
   }
   const png = await sharp(out, { raw: { width: W, height: H, channels: 4 } })
-    .png({ palette: true, colours: 4, compressionLevel: 9, effort: 10 })
+    .png({ palette: true, colours: 8, compressionLevel: 9, effort: 10 })
     .toBuffer();
   cache.set(key, png);
   return png;
