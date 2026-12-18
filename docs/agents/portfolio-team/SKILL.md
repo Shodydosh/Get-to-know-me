@@ -39,6 +39,8 @@ sh0d's taste, learned from many rounds of feedback: **minimal and subtle, the wo
 - Shader constants match: BG 0.047, MID #888, HI #F8F8F8, ACCENT (1, 0.118, 0).
 - Old palette (#171717 / #DA0037 crimson) and the ASCII glyph look are retired; don't bring them back.
 
+**Name:** the public name is "Shod Nguyen" (`SITE.name`); "sh0d" is the internal handle only.
+
 **Type:** Inter Tight (sans, 300–700) for titles and body; JetBrains Mono (400–500) for small uppercase labels, counters, logs. Normal styles only (no italic files): "italic" on hover is a per-letter `skewX`.
 
 **Texture system:** dither, pixelate and pixel-sort, built from square dots on a grid.
@@ -57,7 +59,8 @@ sh0d's taste, learned from many rounds of feedback: **minimal and subtle, the wo
 
 **Pages:**
 - Home: the slider inside the HUD; caption bottom left, counter and Focus / Gallery bottom right. A poster layout was tried on Home and rejected; keep Home as is.
-- About: Swiss-poster layout (ref: SFB concert poster): heavy uppercase "SH0D" + real name row, one wide dithered portrait band (photo on hover), small-type "Label:" / value columns.
+- About: Swiss-poster layout (ref: SFB concert poster): heavy uppercase "SHOD NGUYEN" title with the legal name as a small mono label, one wide dithered portrait band (photo on hover), small-type "Label:" / value columns.
+- Works index: hover shows the cover as a very dim backdrop (photo ~14 %, dither ~6 %), no flash.
 - Showcase: scattered system-log index (ref: UNVEIL) with decorative mono fragments, then a 2-column tile grid; greyscale covers, colour and clip on hover.
 
 **Budgets:** Lighthouse 100 / 100 / 100 (perf / a11y / SEO, devtools throttling) on every changed page, EN and VI; CLS 0; slider steady at display refresh while scrolling, ~30 fps render at rest; no horizontal overflow at 375 px; tap targets ≥ 24 px.
