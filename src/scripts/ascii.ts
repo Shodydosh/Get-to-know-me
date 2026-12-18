@@ -5,7 +5,8 @@
  * dark cells stay empty (the page's charcoal is the ground).
  *
  * Kept calm on purpose (sh0d: "quá loạn", "minimal hơn"):
- * - a slow, sparse shimmer: ~2 % of lit cells at a time swap to a nearby-density glyph and settle;
+ * - a sparse shimmer: ~4.5 % of lit cells at a time swap to a nearby-density glyph and settle, and a
+ *   light sprinkle of faint stray glyphs flickers in the empty cells right around the shape;
  * - the pointer gives a soft local stir: cells near it drift (≤ `push` px, under the 14 px rule)
  *   with a damped spring and scramble a little harder, then settle back;
  * - palette only: #f8f8f8 bright, #888 mid, a very few #ff1e00 glyphs at strong edges.
@@ -42,6 +43,8 @@ export interface AsciiOptions {
   accent?: number;
   /** Share of lit cells scrambling at any moment. */
   shimmer?: number;
+  /** Share of the empty cells next to the shape showing a faint stray glyph at any moment. */
+  strays?: number;
   /** Pointer stir: radius and max drift in css px. 0 radius = no pointer. */
   radius?: number;
   push?: number;
@@ -184,16 +187,19 @@ export function mountAscii(canvas: HTMLCanvasElement, opts: AsciiOptions): Ascii
   const floor = opts.floor ?? 0.08;
   const hiT = opts.hi ?? 0.55;
   const accentShare = opts.accent ?? 0;
-  const shimmer = opts.shimmer ?? 0.02;
+  const shimmer = opts.shimmer ?? 0.045;
+  const strayShare = reduce ? 0 : (opts.strays ?? 0.03);
   const R = reduce ? 0 : (opts.radius ?? 0);
   const PUSH = opts.push ?? 6;
-  const COLOURS = [MID, cssVar('--text', '#f8f8f8'), cssVar('--accent', '#ff1e00')];
+  // Tone 3: the faint strays, #888 at 45 %.
+  const COLOURS = [MID, cssVar('--text', '#f8f8f8'), cssVar('--accent', '#ff1e00'), 'rgba(136, 136, 136, 0.45)'];
 
-  // Timing (taste): slow shimmer, glyph swaps a few times a second, idle loop at ~24 fps.
+  // Timing (taste): calm shimmer (sh0d asked for "thêm 1 chút noise": 2 % -> 4.5 %, a bit faster),
+  // glyph swaps a few times a second, idle loop at ~24 fps.
   const IDLE_MS = 1000 / 24;
   const BUSY_MS = 15;
-  const LIFE = 700; // ms a shimmering cell stays scrambled
-  const SWAP = 160; // ms between its glyph swaps
+  const LIFE = 560; // ms a shimmering cell stays scrambled
+  const SWAP = 130; // ms between its glyph swaps
 
   let dpr = 1, W = 0, H = 0, cw = 0, ch = 0, cols = 0, rows = 0, x0 = 0, y0 = 0;
   let base = new Int8Array(0); // ramp index per cell, 0 = empty
@@ -204,6 +210,7 @@ export function mountAscii(canvas: HTMLCanvasElement, opts: AsciiOptions): Ascii
   let spread = new Uint8Array(0); // how far from its own density a scramble may wander
   let ox = new Float32Array(0), oy = new Float32Array(0), vx = new Float32Array(0), vy = new Float32Array(0);
   let lit: number[] = [];
+  let halo: number[] = []; // empty cells next to the shape, where strays may flicker
   let scrambling = new Set<number>();
   let moving = new Set<number>();
   let dirty = new Set<number>();
@@ -326,6 +333,18 @@ export function mountAscii(canvas: HTMLCanvasElement, opts: AsciiOptions): Ascii
         if (accentShare > 0 && g > 0.35 && hash(i * 7 + 3) < accentShare) tone[i] = 2;
         lit.push(i);
       }
+    // The halo: empty cells within 2 columns / 1 row of a lit cell.
+    const near = new Uint8Array(n);
+    for (const i of lit) {
+      const q = i % cols, r = (i / cols) | 0;
+      for (let j = -1; j <= 1; j++)
+        for (let k = -2; k <= 2; k++) {
+          const rr = r + j, qq = q + k;
+          if (rr >= 0 && rr < rows && qq >= 0 && qq < cols) near[rr * cols + qq] = 1;
+        }
+    }
+    halo = [];
+    for (let i = 0; i < n; i++) if (near[i] && !base[i]) { halo.push(i); tone[i] = 3; }
     cur = Int8Array.from(base);
     until = new Float32Array(n);
     swapAt = new Float32Array(n);
@@ -400,6 +419,7 @@ export function mountAscii(canvas: HTMLCanvasElement, opts: AsciiOptions): Ascii
   };
 
   const pickNear = (i: number) => {
+    if (!base[i]) return 1 + ((Math.random() * 2) | 0); // a stray: '.' or ':' (ramp[1..2])
     const b = base[i]!, w = spread[i]! || 2;
     const lo = Math.max(1, b - w), hi = Math.min(N - 1, b + w);
     return lo + ((Math.random() * (hi - lo + 1)) | 0);
@@ -410,6 +430,10 @@ export function mountAscii(canvas: HTMLCanvasElement, opts: AsciiOptions): Ascii
     const starts = (lit.length * shimmer * dt) / LIFE;
     let k = Math.floor(starts) + (Math.random() < starts % 1 ? 1 : 0);
     while (k-- > 0 && lit.length) scramble(lit[(Math.random() * lit.length) | 0]!, now, LIFE * (0.6 + 0.8 * Math.random()), 2);
+    // Strays: faint glyphs blinking in and out just outside the shape.
+    const strays = (halo.length * strayShare * dt) / LIFE;
+    k = Math.floor(strays) + (Math.random() < strays % 1 ? 1 : 0);
+    while (k-- > 0 && halo.length) scramble(halo[(Math.random() * halo.length) | 0]!, now, LIFE * (0.5 + 0.8 * Math.random()), 1);
 
     // Pointer stir.
     if (R > 0 && pointer.inside) {
