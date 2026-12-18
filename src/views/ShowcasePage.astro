@@ -20,29 +20,42 @@ const pad = (i: number, n = 2) => String(i).padStart(n, '0');
 const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 const now = new Date();
 const stamp = `${pad(now.getDate())}${pad(now.getMonth() + 1)}${String(now.getFullYear()).slice(2)}`;
-// Scatter: start column (of 12), extra drop (in lines) and alignment per entry, picked from
-// fixed patterns so the layout is restless but the same on every build. With sparse
-// auto-placement, an entry that fits right of the previous one shares its row.
-const COLS = [4, 9, 1, 6, 10, 2, 7, 1, 5, 9];
-const DROP = [0, 2, 1, 0, 3, 1, 0, 2, 0, 1];
-const col = (i: number) => COLS[i % COLS.length]!;
-const drop = (i: number) => DROP[i % DROP.length]!;
+// Scatter, denser (sh0d: "dày hơn"): every grid row holds two entries and two fragments, so
+// the index reads as a full set of log columns instead of a few islands. Rows alternate
+// between two fixed patterns (entry = 3 columns, fragment = 2) and drops stay at 0–1 line,
+// so it is restless but orderly ("quá loạn") and the same on every build.
+const ROW_A = [
+  { k: 'work', c: 1, d: 0 },
+  { k: 'frag', c: 5, d: 1 },
+  { k: 'work', c: 7, d: 1 },
+  { k: 'frag', c: 11, d: 0 },
+] as const;
+const ROW_B = [
+  { k: 'frag', c: 1, d: 1 },
+  { k: 'work', c: 4, d: 0 },
+  { k: 'frag', c: 8, d: 2 },
+  { k: 'work', c: 10, d: 1 },
+] as const;
 // Stray technical fragments between entries (decorative, aria-hidden).
 const FRAGS = [
-  { t: 'N 21°01′ / E 105°51′', c: 8, d: 1 },
-  { t: 'REC ■ 00:00:10:00', c: 2, d: 2 },
-  { t: 'FRAME 0001—0240', c: 11, d: 0 },
-  { t: 'EXR / ACEScg / OCIO', c: 6, d: 3 },
-  { t: '>>> RENDER_QUEUE OK', c: 1, d: 1 },
-  { t: '25 FPS · 2560×1440', c: 9, d: 2 },
+  'N 21°01′ / E 105°51′',
+  'FRAME 0001—0240',
+  'REC ■ 00:00:10:00',
+  'EXR / ACEScg / OCIO',
+  '>>> RENDER_QUEUE OK',
+  '25 FPS · 2560×1440',
 ];
-type Row = { kind: 'work'; i: number } | { kind: 'frag'; t: string; c: number; d: number };
+type Row = { kind: 'work'; i: number; c: number; d: number } | { kind: 'frag'; t: string; c: number; d: number };
 const rows: Row[] = [];
-works.forEach((_, i) => {
-  rows.push({ kind: 'work', i });
-  const f = FRAGS[i % FRAGS.length];
-  if (f && i < FRAGS.length) rows.push({ kind: 'frag', ...f });
-});
+let wi = 0;
+let fi = 0;
+for (let r = 0; wi < works.length; r++) {
+  for (const slot of r % 2 ? ROW_B : ROW_A) {
+    if (wi >= works.length) break;
+    if (slot.k === 'work') rows.push({ kind: 'work', i: wi++, c: slot.c, d: slot.d });
+    else if (fi < FRAGS.length) rows.push({ kind: 'frag', t: FRAGS[fi++]!, c: slot.c, d: slot.d });
+  }
+}
 const name = SITE.name.toUpperCase();
 ---
 
@@ -84,7 +97,7 @@ const name = SITE.name.toUpperCase();
           const w = works[r.i]!;
           const i = r.i;
           return (
-            <li class:list={{ right: col(i) >= 9 }} style={`--c: ${col(i)}; --d: ${drop(i)}`}>
+            <li class:list={{ right: r.c >= 9 }} style={`--c: ${r.c}; --d: ${r.d}`}>
               <a href={localePath(lang, `/works/${w.slug}/`)} data-sc-entry={i}>
                 <span class="idx">({letter(i)})</span>
                 <span class="entry">
@@ -92,8 +105,10 @@ const name = SITE.name.toUpperCase();
                     <span data-scramble>{w.title}</span>
                     <span class="cursor" aria-hidden="true">_</span>
                   </span>
-                  <span>{w.data.category.join(' / ')}</span>
-                  <span>{w.data.year}</span>
+                  <span class="entry-meta">
+                    {w.data.category.join(' / ')} · {w.data.year}
+                  </span>
+                  {w.data.tools.length > 0 && <span class="entry-meta">{w.data.tools.join(' / ')}</span>}
                 </span>
               </a>
             </li>
@@ -247,12 +262,14 @@ const name = SITE.name.toUpperCase();
     padding: 0;
     display: grid;
     grid-template-columns: repeat(var(--cols), 1fr);
-    gap: var(--s-4) var(--s-3);
+    /* Row gap is the only air between full rows; drops add at most a line or two. */
+    gap: var(--s-6) var(--s-3);
+    align-items: start;
     text-transform: uppercase;
   }
   .index li {
     grid-column: var(--c) / span 3;
-    margin-top: calc(var(--d, 0) * 1.4em);
+    margin-top: calc(var(--d, 0) * 1.35em);
   }
   .index li.right {
     grid-column: var(--c) / span 3;
@@ -295,18 +312,31 @@ const name = SITE.name.toUpperCase();
   .index a {
     display: grid;
     grid-template-columns: 3.2em 1fr;
+    align-items: baseline;
     text-decoration: none;
     color: var(--text);
-    line-height: 1.4;
+    line-height: 1.35;
   }
   .idx {
     color: var(--muted);
   }
   .entry {
     display: grid;
+    gap: 2px;
   }
+  /* The title carries the entry: a step up from the labels at the mono's top weight;
+     the meta lines below are lighter and muted so the stack reads title-first. */
   .entry-title {
+    font-size: var(--step-1);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    margin-bottom: 2px;
     transition: color var(--t-fast) var(--ease);
+  }
+  .entry-meta {
+    font-weight: 400;
+    color: var(--muted);
   }
   /* Hover: the entry brightens (the blinking accent cursor is its mark). */
   .idx {
@@ -438,7 +468,8 @@ const name = SITE.name.toUpperCase();
     .index .note {
       justify-self: stretch;
       text-align: left;
-      padding-left: calc((var(--c) - 1) * 5%);
+      /* Entries now reach column 10; a gentle step keeps long titles from breaking. */
+      padding-left: calc((var(--c) - 1) * 2.5%);
       margin-top: calc(var(--d, 0) * 0.6em);
     }
     .index li.right a {
