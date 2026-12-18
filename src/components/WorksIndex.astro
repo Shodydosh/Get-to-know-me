@@ -45,8 +45,8 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     }
   </ol>
 
-  <!-- Covers behind the list on hover / focus: the dot-matrix dither flashes in first, then
-       the real cover resolves through it. Decorative. -->
+  <!-- Covers behind the list on hover / focus: the dot-matrix dither eases in first, then
+       the real cover resolves dimly through it. Decorative. -->
   <div class="backdrop" aria-hidden="true">
     {
       works.map((w, i) => (
@@ -195,7 +195,7 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     position: absolute;
     inset: 0;
     opacity: 0;
-    transition: opacity var(--t-mid) var(--ease);
+    transition: opacity var(--t-slow) var(--ease);
   }
   .cover.is-on {
     opacity: 1;
@@ -207,13 +207,15 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     height: 100%;
     object-fit: cover;
   }
-  /* Photo: hidden at once on leave, resolves in after the dither flash on enter. */
+  /* Photo: hidden at once on leave; on enter it resolves slowly and dim (a backdrop, never a
+     flash: the list text stays the brightest thing on the page). */
   .cover :global(.cover-photo) {
     opacity: 0;
+    filter: brightness(0.7) saturate(0.8);
   }
   .cover.is-on :global(.cover-photo) {
-    opacity: 0.42;
-    transition: opacity 700ms var(--ease) 250ms;
+    opacity: 0.24;
+    transition: opacity 900ms var(--ease) 200ms;
   }
   .cover-dither {
     opacity: 0.1;
@@ -223,12 +225,13 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
       animation: dither-flash 1100ms var(--ease) both;
     }
   }
+  /* A soft swell, not a flash: peaks barely above the resting level. */
   @keyframes dither-flash {
     0% {
       opacity: 0;
     }
-    18% {
-      opacity: 0.5;
+    35% {
+      opacity: 0.16;
     }
     100% {
       opacity: 0.1;
