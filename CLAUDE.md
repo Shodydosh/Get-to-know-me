@@ -7,7 +7,7 @@ sh0d's personal VFX / 3D portfolio. It's being rebuilt from the old Create React
   - **Install (one-time):** copy the folder to `.claude/skills/portfolio-team/` so Claude Code loads it as a skill, e.g. `xcopy /E /I "docs\agents\portfolio-team" ".claude\skills\portfolio-team"` (PowerShell: `Copy-Item docs/agents/portfolio-team .claude/skills/ -Recurse`). After that, edit the copy in `docs/agents/` and re-copy.
   - The same skill also exists on sh0d's claude.ai account. If the two differ, the newer one wins; ask sh0d.
 - **QA agent:** `.claude/agents/portfolio-qa.md` is a read-only pre-merge reviewer (build, content, EN/VI parity, links, Lighthouse, 375 px, design direction). Run it before merging any branch into `main`; it reports, the team fixes.
-- **Dev agent:** `.claude/agents/portfolio-dev.md` takes one concrete task at a time (edit → build → Lighthouse / 375 px → commit → push to `astro-rebuild`). Hand sh0d's tasks to it; it never touches `main`.
+- **Dev team:** `docs/agents/DEV_TEAM.md`. The main session is the Lead; builders in `.claude/agents/` are `portfolio-ui` (pages, layout, CSS), `portfolio-motion` (slider, shaders, transitions, perf) and `portfolio-content` (works, media, copy). Each takes one task: edit, verify, commit, push to `astro-rebuild`; never `main`. Route sh0d's tasks there by the files they touch; run builders one at a time unless isolated in worktrees.
 - **Plan:** `docs/REBUILD_PLAN.md` has the phases, specs and pass criteria. The live version is the Claude Doc https://claude.ai/artifact/BSEw6247Ehqhb2UT4sZg3X, and the doc wins if they differ.
 
 ## Rules

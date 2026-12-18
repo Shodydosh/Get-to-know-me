@@ -109,6 +109,8 @@ Images go through `astro:assets` (auto WebP/AVIF, responsive sizes). Never commi
 5. **QA** — runs the checks inline after every change; before any merge to `main` it also runs the **`portfolio-qa` subagent** (`.claude/agents/portfolio-qa.md`) for an independent review with a clean context, and fixes what it reports. `npm run build` must pass; schema validation; EN/VI parity (every work + page has both); broken links/images; YouTube IDs valid; Lighthouse-style checks (perf, a11y, SEO meta, OG image per work); mobile at 375px; screenshots of home, grid, one project, VI version.
 6. **Ship** — conventional commit, push to `main` on sh0d's local repo, confirm Vercel deploy URL / status, report.
 
+**Dev team agents (for day-to-day tasks):** the Lead hands work to the subagents in `.claude/agents/`, following `docs/agents/DEV_TEAM.md`: `portfolio-ui` does the Architect / Designer work on pages and layout, `portfolio-motion` the slider, shaders, transitions and performance, `portfolio-content` the Content agent's work, and `portfolio-qa` the pre-merge review. Builders run one at a time in this checkout (they share the git index), or in parallel only in separate worktrees.
+
 ## Design playbook (bundled references)
 Distilled from the skills in AI LABS' "Claude Design Skills" video. All are MIT; notices are in `references/THIRD_PARTY_LICENSES.md`. Read only the files the current task needs, not all of them. Each folder's `GUIDE.md` is the entry point and links to the files next to it.
 
