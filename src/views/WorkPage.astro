@@ -9,6 +9,7 @@ import Credits from '../components/Credits.astro';
 import { localePath, t, type Lang } from '../i18n/t';
 import { handleUrl, type Work } from '../lib/works';
 import { workTransitionName } from '../lib/slider';
+import { hasVietnamese } from '../lib/vietnamese';
 import { SITE } from '../site';
 
 interface Props {
@@ -21,7 +22,15 @@ const { lang, work, prev, next } = Astro.props;
 const d = work.data;
 const { Content } = await render(lang === 'vi' && work.viEntry ? work.viEntry : work.entry);
 // The clip's poster is the LCP: preload it at high priority (same params as WorkClip, same URL).
+// Still-only works show the cover as an <img>, so it gets one file per screen size.
 const lcpPoster = await getImage({ src: d.cover, width: 1600, format: 'webp', quality: 72 });
+const heroWidths = [...new Set([640, 828, 1080, 1600, 1920].map((w) => Math.min(w, d.cover.width)))];
+const heroSet = (
+  await Promise.all(
+    heroWidths.map(async (width) => `${(await getImage({ src: d.cover, width, format: 'webp', quality: 72 })).src} ${width}w`),
+  )
+).join(', ');
+const HERO_SIZES = '(min-width: 1440px) 1376px, 100vw'; // the container's inner width
 const og = await getImage({ src: d.cover, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
 const path = `/works/${work.slug}/`;
 // Section indexes [01] [02] … count only the sections this work actually has.
@@ -61,8 +70,19 @@ const jsonLd = {
 };
 ---
 
-<Base lang={lang} path={path} title={work.title} description={description} ogImage={og.src} jsonLd={jsonLd}>
-  <link slot="head" rel="preload" as="image" href={lcpPoster.src} fetchpriority="high" />
+<Base lang={lang} path={path} title={work.title} description={description} ogImage={og.src} jsonLd={jsonLd}
+  vietnamese={{
+    sans: hasVietnamese(work.title, next.title, d.artist, ...d.credits.map((c) => c.name)),
+    mono: hasVietnamese(prev.title),
+  }}
+>
+  {
+    work.clip ? (
+      <link slot="head" rel="preload" as="image" href={lcpPoster.src} fetchpriority="high" />
+    ) : (
+      <link slot="head" rel="preload" as="image" imagesrcset={heroSet} imagesizes={HERO_SIZES} fetchpriority="high" />
+    )
+  }
   <article class="work">
     <header class="work-head container">
       <p class="mono muted"><a href={localePath(lang, '/works/')}>← {t(lang, 'work.back')}</a></p>
@@ -80,10 +100,24 @@ const jsonLd = {
             eager
           />
         ) : (
-          <img class="work-cover" src={lcpPoster.src} alt={work.title} width="1280" height="720" fetchpriority="high" />
+          <img class="work-cover" src={lcpPoster.src} srcset={heroSet} sizes={HERO_SIZES} alt={work.title} width="1280" height="720" fetchpriority="high" />
         )
       }
     </div>
+    {/* The images further down wait for the cover, so they never share its bandwidth. Without JS
+        they just load lazily. */}
+    <script is:inline>
+      (function (root, img) {
+        if (!img || img.complete) return;
+        root.classList.add('hero-first');
+        var done = function () {
+          root.classList.remove('hero-first');
+        };
+        img.addEventListener('load', done);
+        img.addEventListener('error', done);
+        setTimeout(done, 6000);
+      })(document.querySelector('.work'), document.querySelector('.work-cover'));
+    </script>
 
     <div class="work-body container reveal">
       <dl class="work-meta">
@@ -112,14 +146,15 @@ const jsonLd = {
           </h2>
           <div class="stills">
             {work.stills.map((img, i) => (
-              <Image
-                src={img}
-                alt={`${work.title} — ${t(lang, 'work.stills')} ${i + 1}`}
-                widths={[640, 1024, 1600, 2400]}
-                sizes="(min-width: 900px) 50vw, 100vw"
-                loading="lazy"
-                class="reveal"
-              />
+              <span class="still reveal" style={`aspect-ratio: ${img.width} / ${img.height}`}>
+                <Image
+                  src={img}
+                  alt={`${work.title} — ${t(lang, 'work.stills')} ${i + 1}`}
+                  widths={[640, 1024, 1600, 2400]}
+                  sizes={i % 3 === 0 ? HERO_SIZES : '(min-width: 1440px) 680px, (min-width: 900px) 50vw, 100vw'}
+                  loading="lazy"
+                />
+              </span>
             ))}
           </div>
         </section>
@@ -163,7 +198,7 @@ const jsonLd = {
     <nav class="work-pager container" aria-label={t(lang, 'work.back')}>
       <a class="pager-next reveal" href={localePath(lang, `/works/${next.slug}/`)} rel="next">
         <Image
-          class="pager-cover"
+          class:list={['pager-cover', next.data.coverSquare && 'is-whole']}
           src={next.data.cover}
           alt=""
           widths={[960, 1600]}
@@ -255,14 +290,21 @@ const jsonLd = {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     /* every third still runs full width */
-    .stills :global(img:nth-child(3n + 1)) {
+    .still:nth-child(3n + 1) {
       grid-column: 1 / -1;
     }
   }
-  .stills :global(img) {
+  .still {
+    display: block;
+    background: var(--raised);
+  }
+  .still :global(img) {
+    display: block;
     width: 100%;
     height: auto;
-    background: var(--raised);
+  }
+  .work:global(.hero-first) :global(:is(.still img, .pager-cover, .yt-poster img)) {
+    display: none;
   }
 
   .breakdowns {
@@ -314,6 +356,11 @@ const jsonLd = {
     transition:
       opacity var(--t-slow) var(--ease),
       transform var(--t-slow) var(--ease);
+  }
+  /* Art with its title across it is never cropped. */
+  .pager-next :global(.pager-cover.is-whole) {
+    object-fit: contain;
+    object-position: right center;
   }
   .pager-next::after {
     content: '';

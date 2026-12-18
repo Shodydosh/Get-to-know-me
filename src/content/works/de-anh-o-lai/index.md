@@ -8,6 +8,7 @@ tools: [Photoshop, After Effects]
 youtube: "https://www.youtube.com/watch?v=6pgOzWNUWuc"
 
 cover: ./cover.jpg
+coverSquare: ./stills/01.jpg   # the title fills the art: never crop it
 # No clip: only stills of this work exist.
 
 featured: false

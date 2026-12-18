@@ -50,7 +50,7 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
   <div class="backdrop" aria-hidden="true">
     {
       works.map((w, i) => (
-        <div class="cover" data-i={i}>
+        <div class:list={['cover', w.data.coverSquare && 'is-whole']} data-i={i}>
           <Image
             class="cover-photo"
             src={w.data.cover}
@@ -207,6 +207,10 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  /* Art with its title across it is never cropped. */
+  .cover.is-whole :global(img) {
+    object-fit: contain;
   }
   /* Photo: hidden at once on leave; on enter it resolves slowly and dim (a backdrop, never a
      flash: the list text stays the brightest thing on the page). */

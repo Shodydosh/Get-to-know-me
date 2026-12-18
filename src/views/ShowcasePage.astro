@@ -9,6 +9,7 @@ import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import { getWorks } from '../lib/works';
 import { localePath, t, type Lang } from '../i18n/t';
+import { hasVietnamese } from '../lib/vietnamese';
 import { SITE } from '../site';
 
 interface Props {
@@ -59,7 +60,7 @@ for (let r = 0; wi < works.length; r++) {
 const name = SITE.name.toUpperCase();
 ---
 
-<Base lang={lang} path="/showcase/" title={t(lang, 'meta.showcase')} description={t(lang, 'meta.showcaseDescription')}>
+<Base lang={lang} path="/showcase/" title={t(lang, 'meta.showcase')} description={t(lang, 'meta.showcaseDescription')} vietnamese={{ mono: hasVietnamese(...works.map((w) => w.title)) }}>
   <div class="showcase container">
     <header class="log mono">
       <p class="log-line">

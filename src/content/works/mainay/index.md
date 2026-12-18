@@ -8,6 +8,8 @@ tools: [Photoshop, After Effects, Blender]
 youtube: "https://www.youtube.com/watch?v=2UYR4XPKVs4"
 
 cover: ./cover.jpg
+coverSquare: ./stills/01.jpg   # the title fills the art: never crop it
+focus: [0.5, 0.6]                # gallery crops the square still: keep the title fully out
 # No clip: only stills of this work exist.
 
 featured: true

@@ -19,9 +19,11 @@ interface Props {
   /** Home: HUD owns all four corners and there is no footer. */
   home?: boolean;
   jsonLd?: Record<string, unknown>;
+  /** EN pages: font families that show Vietnamese letters here (work titles), see lib/vietnamese. */
+  vietnamese?: { sans?: boolean; mono?: boolean };
 }
 
-const { lang, title, description = t(lang, 'meta.description'), path, ogImage, noindex = false, home = false, jsonLd } =
+const { lang, title, description = t(lang, 'meta.description'), path, ogImage, noindex = false, home = false, jsonLd, vietnamese = {} } =
   Astro.props;
 
 const site = Astro.site ?? new URL(Astro.url.origin);
@@ -31,7 +33,8 @@ const alternates = {
   en: new URL(localePath('en', path), site).href,
   vi: new URL(localePath('vi', path), site).href,
 };
-const fontSubsets = lang === 'vi' ? [{ subset: 'latin' }, { subset: 'vietnamese' }] : [{ subset: 'latin' }];
+const fontSubsets = (vi?: boolean) =>
+  lang === 'vi' || vi ? [{ subset: 'latin' }, { subset: 'vietnamese' }] : [{ subset: 'latin' }];
 const og = new URL(ogImage ?? '/og-default.jpg', site).href;
 ---
 
@@ -66,11 +69,12 @@ const og = new URL(ogImage ?? '/og-default.jpg', site).href;
     <meta property="og:locale" content={lang === 'vi' ? 'vi_VN' : 'en_US'} />
     <meta name="twitter:card" content="summary_large_image" />
 
-    {/* Preload only the subsets this language needs (latin; + vietnamese on /vi/), so the
+    {/* Preload only the subsets this page needs (latin; + vietnamese on /vi/ and on EN pages
+        with Vietnamese work titles), so the
         fonts are in for first paint (display: optional, no swap shift) without crowding the
         LCP image. */}
-    <Font cssVariable="--font-sans" preload={fontSubsets} />
-    <Font cssVariable="--font-mono" preload={fontSubsets} />
+    <Font cssVariable="--font-sans" preload={fontSubsets(vietnamese.sans)} />
+    <Font cssVariable="--font-mono" preload={fontSubsets(vietnamese.mono)} />
 
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
     <slot name="head" />

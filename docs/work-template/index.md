@@ -16,6 +16,8 @@ tools: [Blender, After Effects]
 # youtube: "https://youtu.be/<id>"   # the artist's ORIGINAL music video, not sh0d's upload
 
 cover: ./cover.jpg               # 16:9, ≥ 2560 px wide
+# coverSquare: ./stills/01.jpg   # only if the title fills the art: a square version, so it is never cropped
+# focus: [0.5, 0.5]              # point the Home slider keeps when it crops the art (x, y from the top left)
 clip: ./clip.mp4                 # remove the line if no clip exists; sh0d's own clip: ≤ 10 s, no audio, 1280 px, ≤ 3 MB (+ clip.webm)
 
 featured: false                  # true = first in the Home slider

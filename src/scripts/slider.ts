@@ -11,7 +11,7 @@
  * and glides to a stop without snapping. The two views crossfade; each keeps its own position.
  */
 import { Renderer, Camera, Transform, Plane, Program, Mesh, Texture } from 'ogl';
-import { workTransitionName, type SliderItem, type SliderStill } from '../lib/slider';
+import { COVER_SMALL, STILL_SMALL, workTransitionName, type SliderArt, type SliderItem, type SliderStill } from '../lib/slider';
 
 type View = 'focus' | 'gallery';
 
@@ -45,6 +45,8 @@ const fragment = /* glsl */ `
   uniform sampler2D tVideo;
   uniform vec2 uPlane;   // plane size, px
   uniform vec2 uImage;   // texture size, px
+  uniform vec2 uFocus;   // the point of the image a crop keeps, 0..1 from its bottom left
+  uniform float uWarp;   // edge warp strength: 0 on art that must stay whole
   uniform vec2 uVideo;
   uniform float uActive; // 1 = active and clean, 0 = slice
   uniform float uVideoMix;
@@ -70,7 +72,7 @@ const fragment = /* glsl */ `
       min((plane.x / plane.y) / (image.x / image.y), 1.0),
       min((plane.y / plane.x) / (image.y / image.x), 1.0)
     );
-    return vec2(uv.x * ratio.x + (1.0 - ratio.x) * 0.5, uv.y * ratio.y + (1.0 - ratio.y) * 0.5);
+    return uv * ratio + (1.0 - ratio) * uFocus;
   }
 
   // cheap value noise
@@ -226,8 +228,8 @@ const fragment = /* glsl */ `
     e *= e;
     float wn = noise(vec2(vUv.y * uPlane.y / (70.0 * uScale) + side * 9.0, uTime * 0.35));
     vec2 uv = vUv;
-    uv.x -= side * e * (6.0 + 12.0 * sp) * uScale * (0.5 + wn) / uPlane.x;
-    uv.y += e * (wn - 0.5) * (6.0 + 8.0 * sp) * uScale / uPlane.y;
+    uv.x -= uWarp * side * e * (6.0 + 12.0 * sp) * uScale * (0.5 + wn) / uPlane.x;
+    uv.y += uWarp * e * (wn - 0.5) * (6.0 + 8.0 * sp) * uScale / uPlane.y;
     // Ripple: the edge is cut along a slowly moving noise line, a few px deep.
     float rip = noise(vec2(vUv.y * uPlane.y / (46.0 * uScale) + side * 3.0, uTime * 0.5 - side)) * (1.5 + 3.0 * sp) * uScale;
     float alpha = smoothstep(rip, rip + 1.2, ex);
@@ -338,6 +340,10 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     large: boolean;
     asked: boolean;
     at: number;
+    focus: [number, number]; // kept point of a crop, y up (GL)
+    /** Covers: the art this texture shows (16 : 9 or square), so a resize can swap it. */
+    art?: SliderArt;
+    largeAsked?: boolean;
   }
   interface Card {
     mesh: Mesh;
@@ -361,7 +367,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
   const uploads: (() => void)[] = [];
   // Decoded off the main thread and already flipped (OGL textures default to flipY, which
   // WebGL ignores for ImageBitmap), so the upload is a plain copy. Falls back to <img>.
-  const loadTexture = (src: string, tex: Texture, done?: () => void) => {
+  const loadTexture = (src: string, tex: Texture, done?: () => void, wanted = () => true) => {
     const viaImg = () => {
       const img = new Image();
       img.decoding = 'async';
@@ -370,6 +376,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       img.decode().then(
         () =>
           uploads.push(() => {
+            if (!wanted()) return;
             tex.image = img;
             done?.();
           }),
@@ -383,6 +390,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       .then(
         (bmp) =>
           uploads.push(() => {
+            if (!wanted()) return bmp.close();
             tex.image = bmp as unknown as HTMLImageElement;
             done?.();
           }),
@@ -390,11 +398,17 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       );
   };
 
-  const textures: Tex[] = items.map((it) => {
-    const tex = new Texture(gl, { generateMipmaps: false });
-    loadTexture(it.small, tex);
-    return { tex, large: false, w: it.w, h: it.h, asked: true, at: 1 };
-  });
+  const glFocus = ([x, y]: [number, number]): [number, number] => [x, 1 - y];
+  // Covers: requested only once Focus shows them (see askCover).
+  const textures: Tex[] = items.map((it) => ({
+    tex: new Texture(gl, { generateMipmaps: false }),
+    w: it.w,
+    h: it.h,
+    large: false,
+    asked: false,
+    at: 0,
+    focus: glFocus(it.focus),
+  }));
   // Gallery stills: requested only as their cards come into view (see the loop).
   const stillTex: Tex[] = stills.map((st) => ({
     tex: new Texture(gl, { generateMipmaps: false }),
@@ -403,6 +417,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     large: false,
     asked: false,
     at: 0,
+    focus: glFocus(items[st.work]!.focus),
   }));
 
   // One shader program for every card (one compile); per-card values are set just before each draw.
@@ -419,6 +434,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       tVideo: { value: videoTexture },
       uPlane: { value: [1, 1] },
       uImage: { value: [1, 1] },
+      uFocus: { value: [0.5, 0.5] },
+      uWarp: { value: 1 },
       uVideo: { value: [1280, 720] },
       uActive: { value: 0 },
       uVideoMix: { value: 0 },
@@ -469,6 +486,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       const f = card.gallery ? gfx : fx;
       u.tMap!.value = t.tex;
       u.uImage!.value = [t.w, t.h];
+      u.uFocus!.value = t.focus;
+      // Lettering runs to the very edge of whole art: the warp would push it off the card.
+      u.uWarp!.value = !card.gallery && items[card.item]!.square ? 0 : 1;
       u.uPlane!.value = card.plane;
       u.uActive!.value = card.active;
       u.uVideoMix!.value = card.videoMix;
@@ -589,8 +609,11 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     const gcols = Math.ceil((Ax * (Math.PI / 2)) / pitchX) + 1; // columns each side, up to the rim
     // Focus slots drawn each side of the centre.
     const firstX = activeW / 2 + gap + sliceW / 2;
+    // Art that must stay whole: the square version wherever it comes out larger than the 16 : 9.
+    const wideW = Math.min(activeW, rowH * (16 / 9));
+    const square = Math.min(activeW, rowH) ** 2 > wideW * wideW * (9 / 16);
     const reach = Math.ceil((width / 2 - firstX) / (sliceW + gap)) + 3;
-    return { activeW, rowH, sliceW, gap, galleryW, galleryH, y, unitX, unitY, rowStep, grows, reach, A, Bx, By, Ax, Ay, pitchX, gcols };
+    return { activeW, rowH, square, sliceW, gap, galleryW, galleryH, y, unitX, unitY, rowStep, grows, reach, A, Bx, By, Ax, Ay, pitchX, gcols };
   };
   let L = layout();
 
@@ -668,14 +691,57 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     return best;
   };
 
+  // A work with square art has its title across the art, so its open card is never cropped: the
+  // card takes the art's own shape instead of the art filling the card.
+  const artOf = (i: number): SliderArt => (L.square && items[i]!.square) || items[i]!;
+  const openSize = (i: number): [number, number] => {
+    if (!items[i]!.square) return [L.activeW, L.rowH];
+    const { w, h } = artOf(i);
+    const cw = Math.min(L.activeW, (L.rowH * w) / h);
+    return [cw, (cw * h) / w];
+  };
+  const firstCover = strip.querySelector('img');
+  /** Load a cover's small file once; the open card's large one when small would be upscaled. */
+  const askCover = (i: number, open = false) => {
+    const t = textures[i]!;
+    const art = artOf(i);
+    if (t.art !== art) Object.assign(t, { art, w: art.w, h: art.h, asked: false, large: false, largeAsked: false, at: 0 });
+    const load = (src: string, large: boolean) =>
+      loadTexture(
+        src,
+        t.tex,
+        () => {
+          t.at ||= performance.now();
+          if (large) t.large = true;
+        },
+        () => t.art === art && (large || !t.large),
+      );
+    const [w, h] = openSize(i);
+    const needed = Math.max(w, (h * art.w) / art.h) * renderer.dpr;
+    const large = open && needed > Math.min(COVER_SMALL, art.w) * 1.05 && art.large !== art.small;
+    if (!t.asked) {
+      t.asked = true;
+      // The strip may already have the large file of the first cover: skip the small one.
+      const have = i === 0 && firstCover?.complete ? firstCover.currentSrc : '';
+      if (!(large && have.endsWith(art.large))) load(art.small, false);
+    }
+    if (large && !t.largeAsked) {
+      t.largeAsked = true;
+      load(art.large, true);
+    }
+  };
+
   /** Focus place of slot s: the open card in the middle, thin slices either side. */
   const place = (s: number) => {
     const d = s - current;
     const a = Math.abs(d);
     const first = L.activeW / 2 + L.gap + L.sliceW / 2;
     const x = Math.sign(d) * (a < 1 ? a * first : first + (a - 1) * (L.sliceW + L.gap));
-    const w = a < 1 ? mix(L.activeW, L.sliceW, smooth(a)) : L.sliceW;
-    return { d, item: itemOf(s), x, y: L.y, w, h: L.rowH };
+    const item = itemOf(s);
+    const [ow, oh] = openSize(item);
+    const w = a < 1 ? mix(ow, L.sliceW, smooth(a)) : L.sliceW;
+    const h = a < 1 ? mix(oh, L.rowH, smooth(a)) : L.rowH;
+    return { d, item, x, y: L.y, w, h };
   };
   interface Hit {
     x: number;
@@ -700,13 +766,6 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       captionMeta.textContent = `${it.year} · ${it.cats}`;
     }
     counter.textContent = pad(index + 1);
-
-    // Upgrade the active cover to full size once.
-    const t = textures[index]!;
-    if (!t.large) {
-      t.large = true;
-      loadTexture(it.large, t.tex);
-    }
 
     // Swap the clip after the strip settles a little.
     videoReady = false;
@@ -1069,6 +1128,14 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       w > 2 && Math.abs(x) - w / 2 < width / 2 + 20 && Math.abs(y - L.y) - h / 2 < height / 2 + 20;
 
     // ---- focus scene ----
+    // Covers load while Focus is up: the open one first, then the rest, one request per frame.
+    if (view === 'focus') {
+      askCover(activeIndex, true);
+      if (textures[activeIndex]!.at) {
+        const next = textures.findIndex((t, i) => !t.asked || t.art !== artOf(i));
+        if (next >= 0) askCover(next);
+      }
+    }
     const s0 = Math.floor(current) - L.reach;
     for (let s = s0; s <= s0 + 2 * L.reach + 1; s++) {
       const card = pool[mod(s, pool.length)]!;
@@ -1099,7 +1166,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       card.mesh.renderOrder = 0;
       card.mesh.scale.set(w, h, 1);
       card.plane = [w, h];
-      card.alpha = fA;
+      const cf = card.t.at ? clamp((now - card.t.at) / 250, 0, 1) : 0;
+      if (cf < 1) busy = true;
+      card.alpha = fA * smooth(cf);
       card.rowY = L.y;
       card.bend = narrow() ? 0.1 : 0.2;
       card.scale = 1;
@@ -1171,6 +1240,8 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
         }
       }
       if (asked) busy = true;
+      // Once the stills are in, fetch the open cover's small file so Focus is ready to fade in.
+      else if (!busy && e > 0 && !textures[activeIndex]!.asked) askCover(activeIndex);
 
       // The label names the still nearest the centre; it only moves on once another is clearly
       // nearer, so a slow drag never makes it flick.
@@ -1184,9 +1255,10 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
         stillsTitle.textContent = items[stills[si]!.work]!.title;
         stillsCount.textContent = pad(si + 1);
       }
-      // At rest, the centred still swaps to its large size (once).
+      // At rest, the centred still swaps to its large size (once), where the small one would be
+      // upscaled (never on phones).
       const st = stillTex[si]!;
-      if (gs === 0 && dragX === null && st.at && !st.large) {
+      if (gs === 0 && dragX === null && st.at && !st.large && L.A * L.galleryW * renderer.dpr > STILL_SMALL * 1.05) {
         st.large = true;
         loadTexture(stills[si]!.large, st.tex);
       }

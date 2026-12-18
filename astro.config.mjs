@@ -28,7 +28,7 @@ export default defineConfig({
       cssVariable: '--font-sans',
       weights: ['300 700'],
       styles: ['normal'],
-      subsets: ['latin', 'latin-ext', 'vietnamese'],
+      subsets: ['latin', 'vietnamese'], // latin-ext overlaps vietnamese (Đ Ơ Ư) and was fetched for nothing
       fallbacks: ['Arial', 'sans-serif'],
       // Preloaded, so it is there for first paint; if late, keep the fallback (no swap shift).
       display: 'optional',
@@ -39,7 +39,7 @@ export default defineConfig({
       cssVariable: '--font-mono',
       weights: ['400 500'],
       styles: ['normal'],
-      subsets: ['latin', 'latin-ext', 'vietnamese'],
+      subsets: ['latin', 'vietnamese'], // latin-ext overlaps vietnamese (Đ Ơ Ư) and was fetched for nothing
       fallbacks: ['ui-monospace', 'monospace'],
       display: 'optional',
     },

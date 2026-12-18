@@ -3,7 +3,7 @@ import { getImage } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
 import { localePath, t, type Lang } from '../i18n/t';
 import type { Work } from '../lib/works';
-import type { SliderItem, SliderStill } from '../lib/slider';
+import { COVER_SMALL, STILL_SMALL, type SliderArt, type SliderItem, type SliderStill } from '../lib/slider';
 
 interface Props {
   lang: Lang;
@@ -11,21 +11,28 @@ interface Props {
 }
 const { lang, works } = Astro.props;
 
+const art = async (src: ImageMetadata, max: number): Promise<SliderArt> => {
+  const [small, large] = await Promise.all([
+    getImage({ src, width: Math.min(COVER_SMALL, src.width), format: 'webp', quality: 70 }),
+    getImage({ src, width: Math.min(max, src.width), format: 'webp', quality: 78 }),
+  ]);
+  return { small: small.src, large: large.src, w: src.width, h: src.height };
+};
+
 const items: SliderItem[] = await Promise.all(
   works.map(async (w): Promise<SliderItem> => {
-    const [small, large] = await Promise.all([
-      getImage({ src: w.data.cover, width: 1024, format: 'webp', quality: 70 }),
-      getImage({ src: w.data.cover, width: 2048, format: 'webp', quality: 78 }),
+    const [cover, square] = await Promise.all([
+      art(w.data.cover, 2048),
+      w.data.coverSquare ? art(w.data.coverSquare, 1600) : null,
     ]);
     return {
       href: localePath(lang, `/works/${w.slug}/`),
       title: w.title,
       year: w.data.year,
       cats: w.data.category.join(', '),
-      small: small.src,
-      large: large.src,
-      w: w.data.cover.width,
-      h: w.data.cover.height,
+      ...cover,
+      square,
+      focus: w.data.focus,
       mp4: w.clip?.mp4 ?? null,
       webm: w.clip?.webm ?? null,
     };
@@ -42,12 +49,21 @@ for (let k = 0; k < Math.max(0, ...perWork.map((s) => s.length)); k++) {
 const stills: SliderStill[] = await Promise.all(
   dealt.map(async ({ img, work }): Promise<SliderStill> => {
     const [small, large] = await Promise.all([
-      getImage({ src: img, width: 640, format: 'webp', quality: 70 }),
+      getImage({ src: img, width: STILL_SMALL, format: 'webp', quality: 70 }),
       getImage({ src: img, width: 1600, format: 'webp', quality: 78 }),
     ]);
     return { work, small: small.src, large: large.src, w: img.width, h: img.height };
   }),
 );
+
+// Strip images reuse the slider's files (so a cover is downloaded once) plus a phone size.
+const minis = await Promise.all(
+  works.map((w) => getImage({ src: w.data.cover, width: 640, format: 'webp', quality: 72 })),
+);
+const srcset = (it: SliderItem, i: number) =>
+  it.w > COVER_SMALL
+    ? `${minis[i]!.src} 640w, ${it.small} ${COVER_SMALL}w, ${it.large} ${Math.min(2048, it.w)}w`
+    : `${minis[i]!.src} 640w, ${it.small} ${it.w}w`;
 
 const total = items.length;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -64,15 +80,19 @@ const pad = (n: number) => String(n).padStart(2, '0');
           {items.map((it, i) => (
             <li class="strip-item" data-i={i}>
               <a href={it.href} class="strip-link">
-                <img
-                  src={i === 0 ? it.large : it.small}
-                  alt=""
-                  width={it.w}
-                  height={it.h}
-                  loading={i < 2 ? 'eager' : 'lazy'}
-                  fetchpriority={i === 0 ? 'high' : undefined}
-                  decoding="async"
-                />
+                <span class="strip-media">
+                  <img
+                    src={it.small}
+                    srcset={srcset(it, i)}
+                    sizes="min(72vw, 1120px)"
+                    alt=""
+                    width={it.w}
+                    height={it.h}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    fetchpriority={i === 0 ? 'high' : undefined}
+                    decoding="async"
+                  />
+                </span>
                 <span class="strip-cap">
                   <span class="strip-title">{it.title}</span>
                   <span class="mono muted">
@@ -83,6 +103,17 @@ const pad = (n: number) => String(n).padStart(2, '0');
             </li>
           ))}
         </ol>
+        {/* When WebGL is about to take over, only the first cover loads here: the others would
+            share its bandwidth and then load again at the slider's sizes. Undone if WebGL fails. */}
+        <script is:inline>
+          (function (s) {
+            if (!window.WebGLRenderingContext || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            s.classList.add('gl-soon');
+            setTimeout(function () {
+              if (!s.classList.contains('is-gl')) s.classList.remove('gl-soon');
+            }, 10000);
+          })(document.currentScript.closest('[data-slider]'));
+        </script>
 
         <div class="stage" aria-hidden="true" data-stage>
           <div class="grain" />
@@ -158,13 +189,13 @@ const pad = (n: number) => String(n).padStart(2, '0');
           .then(({ mountSlider }) => mountSlider(root, items, stills))
           .catch((err) => {
             console.error('[slider] falling back to the CSS strip', err);
-            root.classList.remove('is-gl');
+            root.classList.remove('is-gl', 'gl-soon');
           });
       const idle = () =>
         'requestIdleCallback' in window ? requestIdleCallback(start, { timeout: 800 }) : setTimeout(start, 200);
       if (document.readyState === 'complete') idle();
       else addEventListener('load', idle, { once: true });
-    }
+    } else root.classList.remove('gl-soon');
   }
 </script>
 
@@ -205,11 +236,20 @@ const pad = (n: number) => String(n).padStart(2, '0');
     gap: var(--s-3);
     text-decoration: none;
   }
-  .strip-link img {
-    width: 100%;
+  .strip-media {
+    display: block;
     aspect-ratio: 16 / 9;
-    object-fit: cover;
     background: var(--raised);
+  }
+  .strip-link img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .slider:global(.gl-soon) .strip-item:not(:first-child) img,
+  .slider:global(.is-gl) .strip-item:not(:first-child) img {
+    display: none;
   }
   .strip-cap {
     display: grid;

@@ -27,6 +27,14 @@ const works = defineCollection({
       /** The artist's original MV, not sh0d's upload. */
       youtube: youtubeUrl.optional(),
       cover: image(),
+      /**
+       * Square version of a cover whose title fills the art. Setting it means "never crop this
+       * art": Focus gives the open card the art's own shape (this one on tall screens, the 16:9
+       * cover on wide ones) and the pages show the cover whole. Can point at a still.
+       */
+      coverSquare: image().optional(),
+      /** Point of the art [x, y] (0..1 from the top left) the slider keeps when it crops this work. */
+      focus: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).default([0.5, 0.5]),
       /** sh0d's own clip, ≤ 10 s, no audio. clip.webm must sit next to it. Without one the cover stands in. */
       clip: z.string().regex(/^\.\/[\w.-]+\.mp4$/, 'clip must be ./<name>.mp4 next to index.md').optional(),
       featured: z.boolean().default(false),
