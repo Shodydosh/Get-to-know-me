@@ -48,11 +48,11 @@ const jsonLd = {
 >
   <article class="poster container">
     <header class="p-head">
-      <span class="p-id" aria-hidden="true">{SITE.name}</span>
       <h1 class="p-title">
         <span class="sr-only">{t(lang, 'about.title')}: </span>
-        {SITE.realName}
+        {SITE.name}
       </h1>
+      <p class="p-id mono muted">{SITE.realName}</p>
     </header>
 
     <figure class="band">
@@ -124,15 +124,19 @@ const jsonLd = {
     gap: var(--s-6);
   }
 
-  /* SH0D          NGUYEN MINH TUNG — heavy, uppercase, filling the row. */
+  /* SHOD NGUYEN (heavy, uppercase, filling the row)        NGUYEN MINH TUNG (small mono) */
   .p-head {
     display: grid;
-    grid-template-columns: 3fr 9fr;
+    grid-template-columns: 1fr auto;
     gap: var(--s-5);
     align-items: end;
-    --p-size: clamp(2.5rem, 6.4vw, 7rem);
+    --p-size: clamp(2.5rem, 9.5vw, 10rem);
   }
-  .p-id,
+  .p-id {
+    margin: 0;
+    padding-bottom: 0.4em;
+    white-space: nowrap;
+  }
   .p-title {
     margin: 0;
     font-size: var(--p-size);
@@ -256,7 +260,7 @@ const jsonLd = {
     .p-head {
       grid-template-columns: 1fr;
       gap: var(--s-2);
-      --p-size: clamp(2.25rem, 11vw, 3.5rem);
+      --p-size: clamp(2.25rem, 13.5vw, 3.5rem);
     }
     .band {
       aspect-ratio: 16 / 9;

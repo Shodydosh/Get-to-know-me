@@ -3,7 +3,7 @@
  * TODO(sh0d): email and showreel are still missing (see the rebuild plan, "Inputs").
  */
 export const SITE = {
-  name: 'sh0d',
+  name: 'Shod Nguyen',
   /** Legal name, from the old site (v1-cra). Shown on About and in structured data. */
   realName: 'Nguyen Minh Tung',
   role: { en: 'VFX / 3D Artist', vi: 'VFX / 3D Artist' },
