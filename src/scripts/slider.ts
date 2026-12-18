@@ -41,7 +41,7 @@ const fragment = /* glsl */ `
   uniform float uVelocity;
   uniform float uCell;       // dot-matrix pitch, px (pixel blocks are 2 x 2 dots)
   uniform vec2 uMouse;       // pointer on this card, px from its bottom-left
-  uniform float uHover;      // 0..1, dither lens strength under the pointer
+  uniform float uHover;      // 0..1, pixel lens strength under the pointer
   varying vec2 vUv;
 
   // The palette, 60 / 30 / 10: near-black ground, grey + white dots, one red-orange accent.
@@ -105,7 +105,7 @@ const fragment = /* glsl */ `
     return mix(C_BG, ink, on * inDot);
   }
 
-  // Open work: the clean image, which breaks down only with motion or under the pointer:
+  // Open work: the clean image, which breaks down only with motion (the hover lens is a plain mosaic):
   // clean -> pixel blocks -> a dithered dot matrix on near-black (refs: dot-matrix posters,
   // 1-bit dithered renders). Fronts come from domain-warped fBm, per block so they stay square.
   vec3 openLook(vec2 uv, vec2 px, vec2 aspect) {
@@ -121,12 +121,22 @@ const fragment = /* glsl */ `
       float lead = uVelocity >= 0.0 ? blkUv.x : 1.0 - blkUv.x;
       depth = min((amount - (0.1 + 0.6 * wf + 0.3 * lead)) / 0.28, 0.55);
     }
-    // Hover lens: small and gentle. Mostly pixel blocks, a few dots only at its core.
-    // Evaluated only near the pointer (its radius never exceeds 99 px).
-    float ld = length((blk + 0.5) * B - uMouse);
-    if (uHover > 0.01 && ld < 99.0 * uHover) {
-      float r = 90.0 * uHover * (0.85 + 0.25 * fbm(blkUv * aspect * 4.0 + 3.0 + uTime * 0.1));
-      depth = max(depth, 0.5 * smoothstep(0.0, 1.0, (r - ld) / (r * 0.7)));
+    // Hover lens: a clean square mosaic only (sh0d found the dotted, noisy lens ugly), no dots,
+    // no noise on the edge, no tint. 66 px radius with a soft round edge; blocks grow from 3 px
+    // at the rim to 12 px at the core, crossfading between aligned grids (3 / 6 / 12 px) so the
+    // size change reads as smooth. Skipped entirely at rest and outside the radius.
+    if (uHover > 0.01) {
+      const float R = 66.0;
+      float ld = length(px - uMouse);
+      if (ld < R) {
+        float c = 1.0 - ld / R;
+        float lvl = 2.0 * smoothstep(0.0, 1.0, c);
+        float sA = 3.0 * exp2(floor(lvl));
+        vec3 mA = sampleSrc((floor(px / sA) + 0.5) * sA / uPlane);
+        vec3 mB = sampleSrc((floor(px / (sA * 2.0)) + 0.5) * sA * 2.0 / uPlane);
+        vec3 mosaic = mix(mA, mB, smoothstep(0.0, 1.0, fract(lvl)));
+        color = mix(color, mosaic, uHover * smoothstep(0.0, 0.45, c));
+      }
     }
     float z = clamp(depth, 0.0, 1.0);
     if (z < 0.001) return color;
@@ -397,7 +407,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[]) {
   let speed = 0; // cards per frame (spring state)
   let shaderVel = 0; // smoothed speed for the dither / pixel-sort effect
   let dragVel = 0; // cards per frame while dragging, for the throw on release
-  let hover = 0; // dither lens under the pointer on the active card
+  let hover = 0; // pixel lens under the pointer on the active card
   let hoverTarget = 0;
   let lastMove = 0; // last pointer move over the open card (the lens follows it at full rate)
   const mouse: [number, number] = [0, 0];
