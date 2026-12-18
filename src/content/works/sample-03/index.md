@@ -7,6 +7,7 @@ role: [Placeholder]
 tools: [Blender, After Effects]
 cover: ./cover.jpg
 clip: ./clip.mp4
+draft: true
 featured: false
 order: 30
 summary: "Placeholder work used while the site is built."
