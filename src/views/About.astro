@@ -1,17 +1,16 @@
 ---
 /**
  * About, as a poster (ref: Swiss concert poster): a heavy title row (handle left, name right),
- * one wide image band (the portrait, dithered; the photo resolves on hover / scroll), then
+ * one wide image band (the portrait as a calm ASCII field; the photo resolves on hover / scroll), then
  * the info as a system log like Showcase (log bar, "> " prompt, scattered lettered entries).
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { Image } from 'astro:assets';
+import { Image, getImage } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import { t, type Lang } from '../i18n/t';
 import { SITE, profiles } from '../site';
 import portrait from '../assets/portrait.jpg';
-import { BAND_Y, DITHER } from '../pages/dither/about-band.png';
 
 interface Props {
   lang: Lang;
@@ -21,13 +20,17 @@ const hasCv = existsSync(join(process.cwd(), 'public', 'cv.pdf'));
 const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
 const links = profiles();
 const site = Astro.site ?? new URL(Astro.url.origin);
-// The photo shows the same crop as the dither band: object-position y in % of the free space.
 const hasContact = Boolean(SITE.email) || links.length > 0 || hasCv;
 const entries = hasContact ? 5 : 4;
 const name = SITE.name.toUpperCase();
 const year = new Date().getFullYear();
 const pad = (i: number) => String(i).padStart(2, '0');
-const bandY = BAND_Y;
+/** Vertical focus of the band crop (hands, eyes, hairline), shared by the ASCII field and the photo. */
+const BAND_Y = 0.67;
+const bandY = `${BAND_Y * 100}%`;
+// A small copy for the ASCII field to sample (~90 cells across): no need for the full photo.
+const sample = await getImage({ src: portrait, width: 480, format: 'webp', quality: 70 });
+const words = SITE.name.split(' ');
 
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -53,32 +56,25 @@ const jsonLd = {
 >
   <article class="poster container">
     <header class="p-head">
-      <h1 class="p-title">
+      {/* The live text keeps the box (no layout shift) and stays the accessible name; once the
+          ASCII wordmark is drawn on top, the text turns transparent. */}
+      <h1 class="p-title" data-ascii-title>
         <span class="sr-only">{t(lang, 'about.title')}: </span>
-        {SITE.name}
+        <span class="p-name">{words.map((w, i) => <Fragment>{i > 0 && ' '}<span data-word>{w}</span></Fragment>)}</span>
+        <canvas class="p-ascii" aria-hidden="true"></canvas>
       </h1>
       <p class="p-id mono muted">{SITE.realName}</p>
     </header>
 
     <div class="body">
-    <figure class="band">
+    <figure class="band" data-band data-sample={sample.src} data-y={BAND_Y}>
       {/* Thin "+" registration marks on the four corners. */}
       <span class="tick tl" aria-hidden="true"></span>
       <span class="tick tr" aria-hidden="true"></span>
       <span class="tick bl" aria-hidden="true"></span>
       <span class="tick br" aria-hidden="true"></span>
       <div class="frame">
-      <img
-        class="dither"
-        src="/dither/about-band.png"
-        alt=""
-        aria-hidden="true"
-        width={DITHER.cols * DITHER.pitch}
-        height={DITHER.rows * DITHER.pitch}
-        decoding="async"
-        fetchpriority="high"
-        style={`object-position: 50% ${bandY}`}
-      />
+      <canvas class="ascii" aria-hidden="true"></canvas>
       <Image
         src={portrait}
         alt={t(lang, 'about.portraitAlt')}
@@ -173,6 +169,75 @@ const jsonLd = {
   </article>
 </Base>
 
+<script>
+  import { mountAscii, elementTextSource, imageSource } from '../scripts/ascii';
+
+  // (A) The title as an ASCII wordmark: dense glyphs in the letters, lighter ones on the edges.
+  const title = document.querySelector<HTMLElement>('[data-ascii-title]');
+  const tCanvas = title?.querySelector<HTMLCanvasElement>('.p-ascii');
+  if (title && tCanvas) {
+    const field = mountAscii(tCanvas, {
+      source: elementTextSource(title),
+      // ~22 cells per em (3 px minimum on phones): strokes stay 3+ cells wide, so SHOD NGUYEN reads.
+      cell: () => Math.max(3, Math.min(7, parseFloat(getComputedStyle(title).fontSize) / 22)),
+      ramp: ' .:-=+*#', // no '@' / '%': the dense end stays a quiet grid of '#'
+      floor: 0.12,
+      hi: 0.5,
+      accent: 0.015, // a very few red glyphs on letter edges
+      shimmer: 0.02,
+      radius: 70,
+      push: 6,
+      intro: 600,
+    });
+    field.ready.then(() => title.classList.add('is-ascii'));
+  }
+
+  // (D) The portrait as ASCII; same crop and zoom as the photo layer.
+  const band = document.querySelector<HTMLElement>('[data-band]');
+  const bCanvas = band?.querySelector<HTMLCanvasElement>('.ascii');
+  if (band && bCanvas && band.dataset.sample) {
+    const field = mountAscii(bCanvas, {
+      source: imageSource(band.dataset.sample, {
+        position: [0.5, Number(band.dataset.y ?? 0.67)],
+        zoom: () => Number(getComputedStyle(band).getPropertyValue('--zoom')) || 1,
+        origin: () => [0.5, 0.72],
+      }),
+      // Fine grain (sh0d: "hạt bé hơn"): ~4.5 px cells on desktop, 4 px on phones; smaller
+      // glyphs stop reading as characters and turn into a grey blur.
+      cell: (w) => Math.max(4, Math.min(4.5, w / 120)),
+      ramp: ' .:-=+*#',
+      sharpen: 1.2, // local contrast: fingers, eyes and the hairline read inside the bright skin
+      gamma: 1.4, // darken mids so the fingers read on the bright hands and face
+      floor: 0.08, // dark sleeves stay empty
+      hi: 0.78, // only the highlights (brow, knuckles) in #f8f8f8; the rest #888
+      accent: 0.03,
+      shimmer: 0.015,
+      radius: 80,
+      push: 5,
+      intro: 700,
+    });
+    field.ready.then(() => band.classList.add('is-ascii'));
+
+    // The photo resolves once a mouse rests on the band; moving it stirs the glyphs instead.
+    let dwell = 0;
+    const show = () => {
+      band.classList.add('is-photo');
+      field.pause();
+    };
+    band.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || band.classList.contains('is-photo')) return;
+      clearTimeout(dwell);
+      dwell = window.setTimeout(show, 450);
+    });
+    band.addEventListener('pointerleave', () => {
+      clearTimeout(dwell);
+      if (!band.classList.contains('is-photo')) return;
+      band.classList.remove('is-photo');
+      field.resume();
+    });
+  }
+</script>
+
 <style>
   .poster {
     min-height: 100svh;
@@ -206,10 +271,33 @@ const jsonLd = {
   }
   .p-title {
     text-wrap: balance;
+    position: relative;
+  }
+  /* The ASCII wordmark sits on the live text, with a little bleed for the glyph overhang. */
+  .p-ascii {
+    position: absolute;
+    left: -0.06em;
+    top: -0.14em;
+    width: calc(100% + 0.12em);
+    height: calc(100% + 0.28em);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 500ms var(--ease);
+  }
+  .p-name {
+    transition: color 500ms var(--ease);
+  }
+  .p-title.is-ascii .p-name {
+    color: transparent;
+  }
+  .p-title.is-ascii .p-ascii {
+    opacity: 1;
   }
 
-  /* The image band: wide, dithered; the photo resolves on hover (or mid-screen on touch). */
+  /* The image band: the portrait as ASCII; the photo resolves when the pointer rests on it
+     (or mid-screen on touch). --zoom is shared with the ASCII field's sampling. */
   .band {
+    --zoom: 1;
     position: relative;
     margin: 0;
     align-self: center;
@@ -239,37 +327,43 @@ const jsonLd = {
   .tick.tr { left: 100%; top: 0; }
   .tick.bl { left: 0; top: 100%; }
   .tick.br { left: 100%; top: 100%; }
-  .band .dither,
-  .band :global(img:not(.dither)) {
+  .band .ascii,
+  .band :global(img) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover; /* both layers crop the same way: never stretched */
   }
-  /* Dim the white dots (like the slider's lens): a quiet texture, not a bright patch. */
-  .band .dither {
-    /* Smooth scaling: the band is never shown at a whole multiple of the PNG size. */
-    opacity: 0.55;
+  /* Dimmed glyphs (like the old dither at 0.55): a quiet texture, not a bright patch. */
+  .band .ascii {
+    opacity: 0;
     transition: opacity var(--t-slow) var(--ease);
   }
-  .band :global(img:not(.dither)) {
-    object-fit: cover;
+  .band.is-ascii .ascii {
+    opacity: 0.62;
+  }
+  .band :global(img) {
+    object-fit: cover; /* never stretched */
+    scale: var(--zoom);
+    transform-origin: 50% 72%;
     filter: grayscale(1) contrast(1.05);
     opacity: 0;
     transition: opacity var(--t-slow) var(--ease);
   }
   @media (hover: hover) {
-    .band:hover :global(img:not(.dither)) {
+    /* With the ASCII field, the photo waits until the pointer rests (moving stirs the glyphs);
+       without JS it shows on plain hover. */
+    .band:not(.is-ascii):hover :global(img),
+    .band.is-photo :global(img) {
       opacity: 1;
     }
-    .band:hover .dither {
+    .band.is-photo .ascii {
       opacity: 0;
     }
   }
   @media (hover: none) and (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: view()) {
-      .band :global(img:not(.dither)) {
+      .band :global(img) {
         animation: photo-in linear both;
         animation-timeline: view();
         animation-range: contain 30% contain 70%;
@@ -492,12 +586,6 @@ const jsonLd = {
 
   /* Desktop: photo on the left (portrait, holds while the info scrolls), info on the right. */
   @media (min-width: 1024px) {
-    /* The tall frame shows the whole figure: zoom both layers in on the hands and face. */
-    .band .dither,
-    .band :global(img:not(.dither)) {
-      scale: 1.35;
-      transform-origin: 50% 72%;
-    }
     .body {
       display: grid;
       grid-template-columns: 5fr 7fr;
@@ -505,6 +593,8 @@ const jsonLd = {
       align-items: start;
     }
     .band {
+      /* The tall frame shows the whole figure: zoom both layers in on the hands and face. */
+      --zoom: 1.35;
       position: sticky;
       top: calc(var(--edge) + 4.25rem);
       aspect-ratio: 4 / 5;
