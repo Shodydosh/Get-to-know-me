@@ -26,8 +26,8 @@ const items: SliderItem[] = await Promise.all(
       large: large.src,
       w: w.data.cover.width,
       h: w.data.cover.height,
-      mp4: w.clip.mp4,
-      webm: w.clip.webm ?? null,
+      mp4: w.clip?.mp4 ?? null,
+      webm: w.clip?.webm ?? null,
     };
   }),
 );

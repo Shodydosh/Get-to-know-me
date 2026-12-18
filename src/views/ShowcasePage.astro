@@ -137,7 +137,7 @@ const name = SITE.name.toUpperCase();
                   loading={i < 2 ? 'eager' : 'lazy'}
                   decoding="async"
                 />
-                <video muted loop playsinline preload="none" data-mp4={w.clip.mp4} data-webm={w.clip.webm ?? ''} />
+                {w.clip && <video muted loop playsinline preload="none" data-mp4={w.clip.mp4} data-webm={w.clip.webm ?? ''} />}
               </div>
               <span class="tile-cap mono">
                 <span>({letter(i)})</span>

@@ -710,8 +710,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
 
     // Swap the clip after the strip settles a little.
     videoReady = false;
-    videoFor = index;
+    videoFor = it.mp4 ? index : -1;
     video.pause();
+    if (!it.mp4) return; // no clip: the cover stays
     video.src = canWebm && it.webm ? it.webm : it.mp4;
     videoTexture.image = video;
     if (!videoHeld) video.play().catch(() => {});
@@ -1223,7 +1224,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     if (running) {
       last = performance.now();
       requestAnimationFrame(frame);
-      if (!videoHeld) video.play().catch(() => {});
+      if (!videoHeld && videoFor >= 0) video.play().catch(() => {});
     } else {
       video.pause();
     }

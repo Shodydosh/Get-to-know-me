@@ -70,13 +70,19 @@ const jsonLd = {
     </header>
 
     <div class="work-clip container">
-      <WorkClip
-        mp4={work.clip.mp4}
-        webm={work.clip.webm}
-        poster={d.cover}
-        label={t(lang, 'work.clipLabel', { title: work.title })}
-        eager
-      />
+      {
+        work.clip ? (
+          <WorkClip
+            mp4={work.clip.mp4}
+            webm={work.clip.webm}
+            poster={d.cover}
+            label={t(lang, 'work.clipLabel', { title: work.title })}
+            eager
+          />
+        ) : (
+          <img class="work-cover" src={lcpPoster.src} alt={work.title} width="1280" height="720" fetchpriority="high" />
+        )
+      }
     </div>
 
     <div class="work-body container reveal">
@@ -141,7 +147,7 @@ const jsonLd = {
         <section class="work-section work-original container" aria-labelledby="original">
           <h2 id="original" class="mono muted index-label">
             <span class="n">{num('original')}</span>
-            {d.youtube ? t(lang, 'work.original') : t(lang, 'work.credits')}
+            {d.youtube ? t(lang, d.category.includes('MV') ? 'work.original' : 'work.release') : t(lang, 'work.credits')}
           </h2>
           <div class="original-grid reveal">
             {d.youtube && <LiteYouTube url={d.youtube} title={work.title} lang={lang} />}
@@ -192,6 +198,16 @@ const jsonLd = {
     font-size: var(--step-4);
     /* the one deliberate break: the title runs slightly past the text column */
     margin-left: -0.04em;
+  }
+
+  /* Still-only works: the cover takes the clip's 16 : 9 slot. */
+  .work-cover {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: var(--raised);
   }
 
   .work-body {

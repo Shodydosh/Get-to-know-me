@@ -3,7 +3,7 @@ import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 import { youtubeId } from './lib/youtube';
 
-export const CATEGORIES = ['MV', 'CG', 'Compositing', 'Motion'] as const;
+export const CATEGORIES = ['MV', 'CG', 'Compositing', 'Motion', 'Artwork'] as const;
 
 const folderId = ({ entry }: { entry: string }) => entry.split('/')[0]!;
 
@@ -27,8 +27,8 @@ const works = defineCollection({
       /** The artist's original MV, not sh0d's upload. */
       youtube: youtubeUrl.optional(),
       cover: image(),
-      /** sh0d's own clip, ≤ 10 s, no audio. clip.webm must sit next to it. */
-      clip: z.string().regex(/^\.\/[\w.-]+\.mp4$/, 'clip must be ./<name>.mp4 next to index.md'),
+      /** sh0d's own clip, ≤ 10 s, no audio. clip.webm must sit next to it. Without one the cover stands in. */
+      clip: z.string().regex(/^\.\/[\w.-]+\.mp4$/, 'clip must be ./<name>.mp4 next to index.md').optional(),
       featured: z.boolean().default(false),
       order: z.number().default(100),
       draft: z.boolean().default(false),

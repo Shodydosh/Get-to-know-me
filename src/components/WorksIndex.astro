@@ -181,7 +181,8 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
   .index:has(input[value='mv']:checked) .row:not([data-cat~='mv']),
   .index:has(input[value='cg']:checked) .row:not([data-cat~='cg']),
   .index:has(input[value='compositing']:checked) .row:not([data-cat~='compositing']),
-  .index:has(input[value='motion']:checked) .row:not([data-cat~='motion']) {
+  .index:has(input[value='motion']:checked) .row:not([data-cat~='motion']),
+  .index:has(input[value='artwork']:checked) .row:not([data-cat~='artwork']) {
     display: none;
   }
 

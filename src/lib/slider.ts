@@ -8,7 +8,8 @@ export interface SliderItem {
   large: string;
   w: number;
   h: number;
-  mp4: string;
+  /** Null when the work has no clip: Focus keeps showing the cover. */
+  mp4: string | null;
   webm: string | null;
 }
 

@@ -1,12 +1,12 @@
 ---
 # ─── Work template (EN) ───────────────────────────────────────────────
 # Copied to src/content/works/<slug>/index.md by `npm run new-work`.
-# Required: title, year, category, role, cover, clip. Everything else is optional.
+# Required: title, year, category, role, cover. Everything else is optional.
 # Keep `draft: true` until the real clip, cover and copy are in; then set it to false.
 
 title: "{{TITLE}}"
 year: {{YEAR}}
-category: [MV]                   # one or more of: MV, CG, Compositing, Motion
+category: [MV]                   # one or more of: MV, CG, Compositing, Motion, Artwork
 role: [Compositing]              # what sh0d did, e.g. 3D environment, Compositing, Lighting
 tools: [Blender, After Effects]
 
@@ -16,7 +16,7 @@ tools: [Blender, After Effects]
 # youtube: "https://youtu.be/<id>"   # the artist's ORIGINAL music video, not sh0d's upload
 
 cover: ./cover.jpg               # 16:9, ≥ 2560 px wide
-clip: ./clip.mp4                 # sh0d's own clip: ≤ 10 s, no audio, 1280 px, ≤ 3 MB (+ clip.webm)
+clip: ./clip.mp4                 # remove the line if no clip exists; sh0d's own clip: ≤ 10 s, no audio, 1280 px, ≤ 3 MB (+ clip.webm)
 
 featured: false                  # true = first in the Home slider
 order: 100                       # lower = earlier

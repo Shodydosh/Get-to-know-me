@@ -25,7 +25,8 @@ export interface Work {
   data: Entry['data'];
   title: string;
   summary?: string;
-  clip: { mp4: string; webm?: string };
+  /** Undefined for still-only works (cover artworks): pages show the cover instead. */
+  clip?: { mp4: string; webm?: string };
   stills: ImageMetadata[];
   breakdown: { before: ImageMetadata; after: ImageMetadata; label: string }[];
   /** The VI entry when lang is "vi" (for its rendered body). */
@@ -66,7 +67,7 @@ export async function getWorks(lang: Lang): Promise<Work[]> {
         data: d,
         title: lang === 'vi' ? (viEntry.data.title_vi ?? d.title) : d.title,
         summary: lang === 'vi' ? (viEntry.data.summary_vi ?? d.summary) : d.summary,
-        clip: clipFor(entry.id, d.clip),
+        clip: d.clip ? clipFor(entry.id, d.clip) : undefined,
         stills: stillsFor(entry.id),
         breakdown: d.breakdown.map((b, i) => ({
           ...b,
