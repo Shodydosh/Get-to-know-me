@@ -172,9 +172,12 @@ const isShowcase = enPath.startsWith('/showcase');
     .hud {
       gap: var(--s-3);
     }
+    /* One row at 375 px: the role line goes (Home and About show it), the nav takes the rest. */
+    .hud-id .mono {
+      display: none;
+    }
     .hud-nav {
-      column-gap: var(--s-3);
-      max-width: 60vw;
+      column-gap: 10px;
     }
   }
 </style>

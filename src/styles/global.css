@@ -204,12 +204,12 @@ button {
 }
 
 /* Terminal vocabulary (refs: AIBK, ASCII Art Archive). */
-/* Inverse label: a solid blue block behind mono text. */
+/* Label in a hairline accent box (accent stays on small marks, never a solid block). */
 .tag {
   display: inline-block;
-  padding: 0 0.35em;
-  background: var(--accent-fill);
-  color: var(--on-accent);
+  padding: 0 0.4em;
+  border: 1px solid var(--accent);
+  color: var(--text);
 }
 /* ">>" prompt before a label. */
 .prompt::before {
@@ -229,9 +229,7 @@ button {
   background: var(--line);
 }
 .index-label .n {
-  padding: 0 0.35em;
-  background: var(--accent-fill);
-  color: var(--on-accent);
+  color: var(--accent);
 }
 /* Hollow accent square marking the current thing (ref: dot-matrix posters). */
 .mark {
