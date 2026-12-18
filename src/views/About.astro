@@ -420,12 +420,12 @@ const jsonLd = {
       mask-size: var(--ps, 0px) var(--ps, 0px);
       mask-position: var(--px, 0px) var(--py, 0px);
     }
-    /* The ASCII over the window: the same circle subtracted at 70 %, so inside it the glyphs stay
-       at 30 % of their strength over the photo (sh0d: "vẫn ascii 30% chứ không pure image"),
+    /* The ASCII over the window: the same circle subtracted at 35 %, so inside it the glyphs stay
+       at 65 % of their strength over the photo (sh0d: "cho ascii trong vòng tròn 65%"),
        crossfading to full outside with the same feather. */
     .band.is-spot .ascii {
       z-index: 1;
-      mask-image: linear-gradient(#000, #000), radial-gradient(circle closest-side, rgb(0 0 0 / 0.7) 82%, transparent 100%);
+      mask-image: linear-gradient(#000, #000), radial-gradient(circle closest-side, rgb(0 0 0 / 0.35) 82%, transparent 100%);
       mask-repeat: no-repeat;
       mask-size: 100% 100%, var(--cs, 0px) var(--cs, 0px);
       mask-position: 0 0, var(--cx, 0px) var(--cy, 0px);
