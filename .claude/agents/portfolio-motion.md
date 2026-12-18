@@ -25,7 +25,7 @@ You are the **motion / WebGL developer** on the portfolio dev team at `F:\4. COD
   - lens radius ≤ ~90 px;
   - dots at ~55 % brightness;
   - pixel sort on ~5 % of rows.
-- No scan lines, hard wipes, blur, ASCII glyphs or flashes.
+- No scan lines, hard wipes, blur or flashes. ASCII glyphs only in the three ASCII fields (About title, About portrait, Home loader) built on `src/scripts/ascii.ts`: a calm, readable scramble with a soft pointer stir.
 - `prefers-reduced-motion` gets a static or crossfade fallback, and a CSS scroll-snap fallback when WebGL is off.
 
 ## Performance budget

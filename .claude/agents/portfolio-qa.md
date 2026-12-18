@@ -54,7 +54,7 @@ Run them in this order and keep going after a failure, so the report is complete
 
 8. **Design direction** (from the skill), checked against the code and screenshots:
    - palette tokens unchanged, accent used only on small marks;
-   - no retired looks: crimson #DA0037, ASCII glyphs, scan lines, hard wipes, blur transitions;
+   - no retired looks: crimson #DA0037, scan lines, hard wipes, blur transitions; ASCII glyphs only in the three allowed ASCII fields (About title, About portrait, Home loader, via `src/scripts/ascii.ts`), calm and readable, nowhere else;
    - effects stay subtle, as in the capped breakdown and dim lens values;
    - `prefers-reduced-motion` honoured;
    - no layout shift from covers, fonts, clips or YouTube facades.
