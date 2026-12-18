@@ -195,13 +195,13 @@ const fragment = /* glsl */ `
   }
 
   // A tiny, hairline + centred on the nearest corner (sh0d: "siêu nhỏ siêu mỏng", half the
-  // first size): ~0.5 px arms about 3 px long, light grey.
+  // first size): ~0.8 px arms about 3 px long, light grey (sh0d: "dày hơn chút").
   float cornerMark() {
     vec2 c = vec2(vUv.x < 0.5 ? 0.0 : 1.0, vUv.y < 0.5 ? 0.0 : 1.0);
     vec2 d = abs((vUv - c) * uPlane);
     float arm = 3.25 * clamp(uScale / 0.6, 0.6, 1.0);
-    float h = (1.0 - smoothstep(0.1, 0.45, d.y)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.x));
-    float v = (1.0 - smoothstep(0.1, 0.45, d.x)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.y));
+    float h = (1.0 - smoothstep(0.25, 0.65, d.y)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.x));
+    float v = (1.0 - smoothstep(0.25, 0.65, d.x)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.y));
     return max(h, v) * 0.6 * uAlpha;
   }
 
