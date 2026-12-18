@@ -10,8 +10,8 @@ import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import { t, type Lang } from '../i18n/t';
 import { SITE, profiles } from '../site';
-import portrait from '../assets/portrait.png';
-import { BAND } from '../pages/dither/about-band.png';
+import portrait from '../assets/portrait.jpg';
+import { BAND, PORTRAIT } from '../pages/dither/about-band.png';
 
 interface Props {
   lang: Lang;
@@ -27,7 +27,7 @@ const entries = hasContact ? 5 : 4;
 const name = SITE.name.toUpperCase();
 const year = new Date().getFullYear();
 const pad = (i: number) => String(i).padStart(2, '0');
-const bandY = `${((BAND.top / (900 - BAND.height)) * 100).toFixed(2)}%`;
+const bandY = `${((BAND.top / (PORTRAIT.height - BAND.height)) * 100).toFixed(2)}%`;
 
 const jsonLd = {
   '@context': 'https://schema.org',

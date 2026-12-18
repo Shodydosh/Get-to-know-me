@@ -32,7 +32,7 @@ const MID = [0x88, 0x88, 0x88];
 
 const cache = new Map<string, Buffer>();
 
-/** `src` is a path relative to the project root (e.g. `src/assets/portrait.png`) or absolute. */
+/** `src` is a path relative to the project root (e.g. `src/assets/portrait.jpg`) or absolute. */
 export async function ditherPng(src: string, o: DitherOptions): Promise<Buffer> {
   const key = `${src}|${JSON.stringify(o)}`;
   const hit = cache.get(key);
