@@ -224,7 +224,11 @@ const jsonLd = {
     const SPOT = 120; // radius, css px on screen
     const OPEN = 200; // ms to grow from 0 (and to close)
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const FOLLOW = reduce ? 1 : 0.35; // a light ease, not a rubbery lag
+    // The window moves square by square, not glued to the cursor (sh0d): the target snaps to a
+    // STEP grid and each hop eases in quickly.
+    const STEP = 40; // css px
+    const FOLLOW = reduce ? 1 : 0.5;
+    const snap = (v: number) => Math.round(v / STEP) * STEP;
     const spot = { x: 0, y: 0, tx: 0, ty: 0, r: 0, from: 0, to: 0, t0: 0 };
     let raf = 0;
     let z = 1, ox = 0, oy = 0; // read once per hover, not per frame
@@ -259,8 +263,8 @@ const jsonLd = {
     };
     const local = (e: PointerEvent) => {
       const b = band.getBoundingClientRect();
-      spot.tx = e.clientX - b.left;
-      spot.ty = e.clientY - b.top;
+      spot.tx = snap(e.clientX - b.left);
+      spot.ty = snap(e.clientY - b.top);
     };
     band.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse') return;
