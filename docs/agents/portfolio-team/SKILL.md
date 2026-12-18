@@ -37,17 +37,23 @@ sh0d's taste, learned from many rounds of feedback: **minimal and subtle, the wo
 - 30 type and lines: `--text #f8f8f8`, `--muted #a3a3a3`, `--faint #6e6e6e`, `--line #333333`, `--line-strong #4a4a4a`
 - 10 accent: `--accent #ff1e00` (5.1 : 1 on the ground), only on small marks: the hollow square `.mark`, the "rec" dot, the current nav item, a few dots at a breaking edge. Never large fills.
 - Shader constants match: BG 0.047, MID #888, HI #F8F8F8, ACCENT (1, 0.118, 0).
-- Old palette (#171717 / #DA0037 crimson) and the ASCII glyph look are retired; don't bring them back.
+- Old palette (#171717 / #DA0037 crimson) is retired; don't bring it back. The ASCII glyph look is retired everywhere except the three calm scramble fields below (see **ASCII field**).
 
 **Name:** the public name is "Shod Nguyen" (`SITE.name`); "sh0d" is the internal handle only.
 
 **Type:** Inter Tight (sans, 300–700) for titles and body; JetBrains Mono (400–500) for small uppercase labels, counters, logs. Normal styles only (no italic files): "italic" on hover is a per-letter `skewX`.
 
 **Texture system:** dither, pixelate and pixel-sort, built from square dots on a grid.
-- Build time: `src/lib/dither.ts` `ditherPng()` (Bayer, #F8F8F8 / #888, transparent shadows) for `/dither/<slug>.png` and the About band.
+- Build time: `src/lib/dither.ts` `ditherPng()` (Bayer, #F8F8F8 / #888, transparent shadows) for `/dither/<slug>.png` (Works index backdrops).
 - Background: `DotField.astro`, 2 px dots on an 8 px grid, alpha ≤ 0.22, ~8 fps, starts on idle, pauses when hidden.
 - Closed slider slices: a fine dim 1 px dot grid with a hint of the image's colour, slow drift.
 - Breakdown on motion or under the hover lens: pixel blocks first, then a few dots. Capped (amount ≤ 0.75, depth ≤ 0.55), dots at ~55 % brightness over a darkened copy of the image, pixel-sort on ~5 % of rows. Never a full-card dot takeover or a bright patch.
+
+**ASCII field** (`src/scripts/ascii.ts`, `mountAscii`; ref: a canvas logo drawn as ~10,000 scrambling characters). Allowed in exactly three places, nowhere else:
+- About title: "SHOD NGUYEN" as an ASCII wordmark over the live (transparent) `h1`; must read as SHOD NGUYEN at all times.
+- Home loader: the wordmark scrambles in, then scatters (≤ 12 px) and fades into the slider; first visit only, ≤ 1.5 s.
+- About portrait: the photo as fine glyphs (~4.5 px cells desktop, 4 px phones) at 0.62 opacity; the photo resolves when the mouse rests on it (or mid-screen on touch).
+- Calm: ramp ` .:-=+*#` (no `@` / `%`), #F8F8F8 / #888 and a very few #FF1E00 glyphs on strong edges; shimmer ~2 % of lit cells at a time; the pointer gives a soft local stir (radius 70–80 px, drift ≤ 6 px, damped spring). Canvas 2D with a glyph atlas, ~24 fps at rest, only while visible; one static frame under reduced motion; canvases `aria-hidden`, real text / alt in the DOM.
 
 **Motion rules:**
 - Smooth and calm: crossfades and small drifts (≤ 14 px), ease-out, 250–600 ms. No scan lines, no flashing, no hard wipes, no blur.
@@ -59,7 +65,7 @@ sh0d's taste, learned from many rounds of feedback: **minimal and subtle, the wo
 
 **Pages:**
 - Home: the slider inside the HUD; caption bottom left, counter and Focus / Gallery bottom right. A poster layout was tried on Home and rejected; keep Home as is.
-- About: Swiss-poster layout (ref: SFB concert poster): heavy uppercase "SHOD NGUYEN" title with the legal name as a small mono label, one wide dithered portrait band (photo on hover), small-type "Label:" / value columns.
+- About: Swiss-poster layout (ref: SFB concert poster): heavy uppercase "SHOD NGUYEN" title with the legal name as a small mono label, the portrait as an ASCII field on the left on desktop (photo when the pointer rests), small-type "Label:" / value columns.
 - Works index: hover shows the cover as a very dim backdrop (photo ~14 %, dither ~6 %), no flash.
 - Showcase: scattered system-log index (ref: UNVEIL) with decorative mono fragments, then a 2-column tile grid; greyscale covers, colour and clip on hover.
 
