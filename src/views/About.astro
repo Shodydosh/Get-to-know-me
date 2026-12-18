@@ -60,7 +60,14 @@ const jsonLd = {
       <p class="p-id mono muted">{SITE.realName}</p>
     </header>
 
+    <div class="body">
     <figure class="band">
+      {/* Thin "+" registration marks on the four corners. */}
+      <span class="tick tl" aria-hidden="true"></span>
+      <span class="tick tr" aria-hidden="true"></span>
+      <span class="tick bl" aria-hidden="true"></span>
+      <span class="tick br" aria-hidden="true"></span>
+      <div class="frame">
       <img
         class="dither"
         src="/dither/about-band.png"
@@ -76,12 +83,13 @@ const jsonLd = {
         src={portrait}
         alt={t(lang, 'about.portraitAlt')}
         widths={[960, 1440, 1800]}
-        sizes="100vw"
+        sizes="(min-width: 1024px) 42vw, 100vw"
         loading="lazy"
         format="webp"
         quality={78}
         style={`object-position: 50% ${bandY}`}
       />
+      </div>
     </figure>
 
     <section class="info mono" aria-labelledby="info-h">
@@ -106,21 +114,21 @@ const jsonLd = {
 
       {/* Entries scattered on 12 columns (--c start column, --d drop in lines), like Showcase. */}
       <div class="index">
-        <dl class="item" style="--c: 2; --d: 0">
+        <dl class="item" style="--c: 2; --c2: 1; --d: 0">
           <dt><span class="idx" aria-hidden="true">(A)</span>{t(lang, 'about.based')}</dt>
           <dd>{SITE.location[lang]}</dd>
         </dl>
-        <p class="frag muted" aria-hidden="true" style="--c: 6; --d: 2">N 21°01′ / E 105°51′</p>
-        <dl class="item right" style="--c: 10; --d: 1">
+        <p class="frag muted" aria-hidden="true" style="--c: 6; --c2: 4; --d: 2">N 21°01′ / E 105°51′</p>
+        <dl class="item right" style="--c: 10; --c2: 4; --d: 1">
           <dt><span class="idx" aria-hidden="true">(B)</span>{t(lang, 'about.languages')}</dt>
           <dd>{t(lang, 'about.languagesText')}</dd>
         </dl>
-        <dl class="item wide" style="--c: 4; --d: 1">
+        <dl class="item wide" style="--c: 4; --c2: 2; --d: 1">
           <dt><span class="idx" aria-hidden="true">(C)</span>{t(lang, 'about.pipeline')}</dt>
           <dd>{t(lang, 'about.pipelineText')}</dd>
         </dl>
-        <p class="frag muted" aria-hidden="true" style="--c: 10; --d: 3">EXR / ACEScg / OCIO</p>
-        <dl class="item" style="--c: 1; --d: 1">
+        <p class="frag muted" aria-hidden="true" style="--c: 10; --c2: 5; --d: 3">EXR / ACEScg / OCIO</p>
+        <dl class="item" style="--c: 1; --c2: 1; --d: 1">
           <dt><span class="idx" aria-hidden="true">(D)</span>{t(lang, 'about.tools')}</dt>
           <dd>
             <ul role="list" class="tools">
@@ -130,7 +138,7 @@ const jsonLd = {
         </dl>
         {
           hasContact && (
-            <dl class="item" style="--c: 6; --d: 2">
+            <dl class="item" style="--c: 6; --c2: 4; --d: 2">
               <dt><span class="idx" aria-hidden="true">(E)</span>{t(lang, 'about.contact')}</dt>
               <dd class="links">
                 {SITE.email && (
@@ -156,11 +164,12 @@ const jsonLd = {
           )
         }
         {/* Accent only on the small square mark. */}
-        <p class="frag muted" aria-hidden="true" style="--c: 11; --d: 4">
+        <p class="frag muted" aria-hidden="true" style="--c: 11; --c2: 5; --d: 4">
           GMT+7 <span class="frag-mark">■</span> {year}
         </p>
       </div>
     </section>
+    </div>
   </article>
 </Base>
 
@@ -205,9 +214,31 @@ const jsonLd = {
     margin: 0;
     align-self: center;
     aspect-ratio: 2 / 1;
-    overflow: hidden;
     background: var(--bg);
   }
+  /* Clips the zoomed layers; the corner marks sit outside it. */
+  .frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  /* "+" marks centred on each corner: two 1 px strokes, 13 px long. */
+  .tick {
+    position: absolute;
+    z-index: 1;
+    width: 13px;
+    height: 13px;
+    translate: -50% -50%;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--text), var(--text)) center / 100% 1px no-repeat,
+      linear-gradient(var(--text), var(--text)) center / 1px 100% no-repeat;
+    opacity: 0.7;
+  }
+  .tick.tl { left: 0; top: 0; }
+  .tick.tr { left: 100%; top: 0; }
+  .tick.bl { left: 0; top: 100%; }
+  .tick.br { left: 100%; top: 100%; }
   .band .dither,
   .band :global(img:not(.dither)) {
     position: absolute;
@@ -218,7 +249,7 @@ const jsonLd = {
   }
   /* Dim the white dots (like the slider's lens): a quiet texture, not a bright patch. */
   .band .dither {
-    image-rendering: pixelated;
+    /* Smooth scaling: the band is never shown at a whole multiple of the PNG size. */
     opacity: 0.55;
     transition: opacity var(--t-slow) var(--ease);
   }
@@ -456,6 +487,63 @@ const jsonLd = {
     }
     .frag {
       white-space: normal;
+    }
+  }
+
+  /* Desktop: photo on the left (portrait, holds while the info scrolls), info on the right. */
+  @media (min-width: 1024px) {
+    /* The tall frame shows the whole figure: zoom both layers in on the hands and face. */
+    .band .dither,
+    .band :global(img:not(.dither)) {
+      scale: 1.35;
+      transform-origin: 50% 72%;
+    }
+    .body {
+      display: grid;
+      grid-template-columns: 5fr 7fr;
+      gap: var(--s-7);
+      align-items: start;
+    }
+    .band {
+      position: sticky;
+      top: calc(var(--edge) + 4.25rem);
+      aspect-ratio: 4 / 5;
+      align-self: start;
+    }
+    .info {
+      --cols: 6;
+      padding-top: 0;
+    }
+    .log-line {
+      grid-column: 1 / span 4;
+    }
+    .log-mid {
+      grid-column: 1 / span 3;
+      margin-top: 0.6em !important;
+    }
+    .log-right {
+      grid-column: 4 / -1;
+      grid-row: 2;
+    }
+    .log,
+    .lead {
+      margin-bottom: var(--s-7);
+    }
+    .lead-id {
+      grid-column: 1 / span 2;
+    }
+    .p-prompt {
+      grid-column: 3 / -1;
+    }
+    .item,
+    .frag {
+      grid-column: var(--c2) / span 3;
+    }
+    .item.wide {
+      grid-column: var(--c2) / span 4;
+    }
+    .frag {
+      grid-column: var(--c2) / span 2;
     }
   }
 </style>

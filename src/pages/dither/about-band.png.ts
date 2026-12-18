@@ -7,7 +7,9 @@ import type { APIRoute } from 'astro';
 import { ditherPng } from '../../lib/dither';
 
 /** `src/assets/portrait.jpg` is 1334 x 2000 (2 : 3); the dither keeps that aspect. */
-export const DITHER = { cols: 267, rows: 400, pitch: 6, dot: 4 } as const;
+// ~160 dots across: with the 1.35 zoom each dot stays ~4.5 px in the ~550 px desktop column (finer grids alias
+// into a checker pattern when the browser scales them down).
+export const DITHER = { cols: 160, rows: 240, pitch: 6, dot: 4 } as const;
 /** Vertical focus of the band crop (hands, eyes, hairline), shared by the dither and the photo. */
 export const BAND_Y = '67%';
 
