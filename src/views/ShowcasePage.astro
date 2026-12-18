@@ -72,7 +72,13 @@ const name = SITE.name.toUpperCase();
           if (r.kind === 'frag')
             return (
               <li class="frag muted" aria-hidden="true" style={`--c: ${r.c}; --d: ${r.d}`}>
-                {r.t}
+                {/* Accent only on the small square marks, never on whole lines of text. */}
+                {r.t.split('■').map((part, k) => (
+                  <>
+                    {k > 0 && <span class="frag-mark">■</span>}
+                    {part}
+                  </>
+                ))}
               </li>
             );
           const w = works[r.i]!;
@@ -268,6 +274,9 @@ const name = SITE.name.toUpperCase();
     white-space: nowrap;
   }
   .index .frag:nth-child(4n) {
+    color: var(--text);
+  }
+  .frag-mark {
     color: var(--accent);
   }
   .cursor {
@@ -299,13 +308,16 @@ const name = SITE.name.toUpperCase();
   .entry-title {
     transition: color var(--t-fast) var(--ease);
   }
-  .index a:focus-visible .entry-title {
-    color: var(--accent);
+  /* Hover: the entry brightens (the blinking accent cursor is its mark). */
+  .idx {
+    transition: color var(--t-fast) var(--ease);
+  }
+  .index a:focus-visible .idx {
+    color: var(--text);
   }
   @media (hover: hover) {
-    .index a:hover .entry-title,
     .index a:hover .idx {
-      color: var(--accent);
+      color: var(--text);
     }
   }
   .index .note {

@@ -30,6 +30,8 @@ export default defineConfig({
       styles: ['normal'],
       subsets: ['latin', 'latin-ext', 'vietnamese'],
       fallbacks: ['Arial', 'sans-serif'],
+      // Preloaded, so it is there for first paint; if late, keep the fallback (no swap shift).
+      display: 'optional',
     },
     {
       provider: fontProviders.fontsource(),
@@ -39,6 +41,7 @@ export default defineConfig({
       styles: ['normal'],
       subsets: ['latin', 'latin-ext', 'vietnamese'],
       fallbacks: ['ui-monospace', 'monospace'],
+      display: 'optional',
     },
   ],
   build: {

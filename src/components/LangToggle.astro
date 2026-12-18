@@ -32,6 +32,9 @@ const label = t(lang, 'lang.switch');
     color: var(--muted);
   }
   a {
+    display: inline-block;
+    min-width: 24px; /* WCAG 2.5.8 */
+    text-align: center;
     text-decoration: none;
     padding: var(--s-2) var(--s-1);
     margin: calc(var(--s-2) * -1) 0;

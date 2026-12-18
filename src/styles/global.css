@@ -231,6 +231,13 @@ button {
 .index-label .n {
   color: var(--accent);
 }
+/* Tap targets >= 24 px (WCAG 2.5.8) for small inline links: logo, footer, back / pager,
+   meta and credit handles. Zero specificity, so components can still restyle them. */
+:where(.hud-id, .hud-foot a, .link-line, .pager-prev, .work-head a, .work-meta a, .credits a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 /* Hollow accent square marking the current thing (ref: dot-matrix posters). */
 .mark {
   display: inline-block;

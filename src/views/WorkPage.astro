@@ -20,6 +20,8 @@ interface Props {
 const { lang, work, prev, next } = Astro.props;
 const d = work.data;
 const { Content } = await render(lang === 'vi' && work.viEntry ? work.viEntry : work.entry);
+// The clip's poster is the LCP: preload it at high priority (same params as WorkClip, same URL).
+const lcpPoster = await getImage({ src: d.cover, width: 1600, format: 'webp', quality: 72 });
 const og = await getImage({ src: d.cover, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
 const path = `/works/${work.slug}/`;
 // Section indexes [01] [02] … count only the sections this work actually has.
@@ -60,6 +62,7 @@ const jsonLd = {
 ---
 
 <Base lang={lang} path={path} title={work.title} description={description} ogImage={og.src} jsonLd={jsonLd}>
+  <link slot="head" rel="preload" as="image" href={lcpPoster.src} fetchpriority="high" />
   <article class="work">
     <header class="work-head container">
       <p class="mono muted"><a href={localePath(lang, '/works/')}>← {t(lang, 'work.back')}</a></p>
