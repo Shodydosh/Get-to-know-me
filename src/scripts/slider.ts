@@ -501,6 +501,13 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
   const gTarget = [0, 0];
   const gSpeed = [0, 0];
   const gDragVel = [0, 0];
+  // Momentum (sh0d: "has the momentum if fast swipe"): the release speed, measured over the last
+  // ~90 ms of the drag, keeps pushing the target and decays with friction, so a fast swipe glides
+  // far and a slow release barely drifts.
+  const gGlide = [0, 0]; // cells per frame
+  const GLIDE_FRICTION = 0.955; // per 60 Hz frame: travel ≈ v / (1 - f) ≈ 22 v
+  const GLIDE_MAX = 1.1; // cells per frame
+  const gSamples: { t: number; x: number; y: number }[] = [];
   let gVelS = 0; // smoothed speed for the breakdown, cells per frame
   let gActive: [number, number] = [0, 0]; // the cell the label names
   let gShown = -1;
@@ -736,6 +743,12 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     dragX = e.clientX;
     dragY = e.clientY;
     dragMoved = 0;
+    // Catch the globe: a touch stops any glide where it is.
+    gGlide[0] = 0;
+    gGlide[1] = 0;
+    gTarget[0] = gPos[0]!;
+    gTarget[1] = gPos[1]!;
+    gSamples.length = 0;
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener('pointermove', (e) => {
@@ -765,6 +778,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       const sy = -dy / L.unitY;
       gDragVel[0] = mix(gDragVel[0]!, sx, 0.4);
       gDragVel[1] = mix(gDragVel[1]!, sy, 0.4);
+      const t = performance.now();
+      gSamples.push({ t, x: sx, y: sy });
+      while (gSamples.length && t - gSamples[0]!.t > 90) gSamples.shift();
       gNudge(sx, sy);
       return;
     }
@@ -777,13 +793,27 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     dragX = null;
     if (dragMoved < 6) click(e);
     else if (view === 'gallery') {
-      // Throw: the globe carries on in the drag's direction and glides to a stop (no snap).
-      const t = 16;
-      const vx = gDragVel[0]! * t;
-      const vy = gDragVel[1]! * t;
-      const len = Math.hypot(vx, vy);
-      const cap = len > 3 ? 3 / len : 1;
-      gNudge(vx * cap, vy * cap);
+      // Throw: release speed over the last ~90 ms, in cells per frame. A finger that stopped
+      // before lifting (no move in the last 60 ms) throws nothing.
+      const now = performance.now();
+      const recent = gSamples.filter((s) => now - s.t < 90);
+      if (recent.length && now - recent[recent.length - 1]!.t < 60) {
+        const span = Math.max(16, now - recent[0]!.t + 8);
+        let vx = 0;
+        let vy = 0;
+        for (const s of recent) {
+          vx += s.x;
+          vy += s.y;
+        }
+        vx = (vx / span) * 16.667;
+        vy = (vy / span) * 16.667;
+        const len = Math.hypot(vx, vy);
+        const cap = len > GLIDE_MAX ? GLIDE_MAX / len : 1;
+        gGlide[0] = vx * cap;
+        gGlide[1] = vy * cap;
+        lastInput = now;
+      }
+      gSamples.length = 0;
     }
     // Throw: carry the drag speed on, then snap (capped at ~1.5 cards).
     else target += clamp(dragVel * 14, -1.5, 1.5);
@@ -922,7 +952,21 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     [current, speed] = spring(current, target, speed, k, dt);
     shaderVel = mix(shaderVel, speed, 1 - Math.pow(0.82, dt));
     // Gallery: the same spring per axis, no snapping; the soft one is the throw's glide.
-    for (const a of [0, 1]) [gPos[a], gSpeed[a]] = spring(gPos[a]!, gTarget[a]!, gSpeed[a]!, k, dt);
+    // Momentum glide: push the target with the decaying release speed; the spring stays tight
+    // while gliding so the globe rides the momentum instead of lagging behind it.
+    const gliding = Math.hypot(gGlide[0]!, gGlide[1]!) > 0.002;
+    if (gliding) {
+      const f = Math.pow(GLIDE_FRICTION, dt);
+      for (const a of [0, 1]) {
+        gTarget[a] = gTarget[a]! + gGlide[a]! * dt;
+        gGlide[a] = gGlide[a]! * f;
+      }
+    } else {
+      gGlide[0] = 0;
+      gGlide[1] = 0;
+    }
+    const gk = gliding ? 0.14 : k;
+    for (const a of [0, 1]) [gPos[a], gSpeed[a]] = spring(gPos[a]!, gTarget[a]!, gSpeed[a]!, gk, dt);
     const gs = Math.hypot(gSpeed[0]!, gSpeed[1]!);
     gVelS = mix(gVelS, gs, 1 - Math.pow(0.82, dt));
     // The lens hides while the strip moves and grows back once it settles.
