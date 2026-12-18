@@ -52,8 +52,8 @@ sh0d's taste, learned from many rounds of feedback: **minimal and subtle, the wo
 **ASCII field** (`src/scripts/ascii.ts`, `mountAscii`; ref: a canvas logo drawn as ~10,000 scrambling characters). Allowed in exactly three places, nowhere else:
 - About title: "SHOD NGUYEN" as an ASCII wordmark over the live (transparent) `h1`; must read as SHOD NGUYEN at all times.
 - Home loader: the wordmark scrambles in, then scatters (≤ 12 px) and fades into the slider; first visit only, ≤ 1.5 s.
-- About portrait: the photo as fine glyphs (~4.5 px cells desktop, 4 px phones) at 0.62 opacity; the photo resolves when the mouse rests on it (or mid-screen on touch).
-- Calm: ramp ` .:-=+*#` (no `@` / `%`), #F8F8F8 / #888 and a very few #FF1E00 glyphs on strong edges; shimmer ~2 % of lit cells at a time; the pointer gives a soft local stir (radius 70–80 px, drift ≤ 6 px, damped spring). Canvas 2D with a glyph atlas, ~24 fps at rest, only while visible; one static frame under reduced motion; canvases `aria-hidden`, real text / alt in the DOM.
+- About portrait: the photo as fine glyphs (~4.5 px cells desktop, 4 px phones) at 0.62 opacity; on hover the real photo shows only in a soft spotlight (~105 px, feathered, eased) around the pointer; full reveal mid-screen on touch.
+- Calm: ramp ` .:-=+*#` (no `@` / `%`), #F8F8F8 / #888 and a very few #FF1E00 glyphs on strong edges; shimmer ~4–4.5 % of lit cells at a time plus a few faint #888 stray glyphs flickering in the empty cells next to the shape; the pointer gives a soft local stir (radius 70–80 px, drift ≤ 6 px, damped spring). Canvas 2D with a glyph atlas, ~24 fps at rest, only while visible; one static frame under reduced motion; canvases `aria-hidden`, real text / alt in the DOM.
 
 **Motion rules:**
 - Smooth and calm: crossfades and small drifts (≤ 14 px), ease-out, 250–600 ms. No scan lines, no flashing, no hard wipes, no blur.
@@ -65,7 +65,7 @@ sh0d's taste, learned from many rounds of feedback: **minimal and subtle, the wo
 
 **Pages:**
 - Home: the slider inside the HUD; caption bottom left, counter and Focus / Gallery bottom right. A poster layout was tried on Home and rejected; keep Home as is.
-- About: Swiss-poster layout (ref: SFB concert poster): heavy uppercase "SHOD NGUYEN" title with the legal name as a small mono label, the portrait as an ASCII field on the left on desktop (photo when the pointer rests), small-type "Label:" / value columns.
+- About: Swiss-poster layout (ref: SFB concert poster): heavy uppercase "SHOD NGUYEN" title with the legal name as a small mono label, the portrait as an ASCII field on the left on desktop (photo in a spotlight under the pointer), small-type "Label:" / value columns.
 - Works index: hover shows the cover as a very dim backdrop (photo ~14 %, dither ~6 %), no flash.
 - Showcase: scattered system-log index (ref: UNVEIL) with decorative mono fragments, then a 2-column tile grid; greyscale covers, colour and clip on hover.
 

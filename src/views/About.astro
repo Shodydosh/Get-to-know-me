@@ -184,7 +184,7 @@ const jsonLd = {
       floor: 0.12,
       hi: 0.5,
       accent: 0.015, // a very few red glyphs on letter edges
-      shimmer: 0.02,
+      shimmer: 0.04, // a touch under the default 4.5 %: the name must always read
       radius: 70,
       push: 6,
       intro: 600,
@@ -211,29 +211,68 @@ const jsonLd = {
       floor: 0.08, // dark sleeves stay empty
       hi: 0.78, // only the highlights (brow, knuckles) in #f8f8f8; the rest #888
       accent: 0.03,
-      shimmer: 0.015,
-      radius: 80,
-      push: 5,
+      // The stir ring sits just outside the photo spotlight (105 px), so it stays a subtle edge.
+      radius: 130,
+      push: 4,
       intro: 700,
     });
     field.ready.then(() => band.classList.add('is-ascii'));
 
-    // The photo resolves once a mouse rests on the band; moving it stirs the glyphs instead.
-    let dwell = 0;
-    const show = () => {
-      band.classList.add('is-photo');
-      field.pause();
+    // Spotlight: on hover the real photo shows only in a soft circle around the pointer, which
+    // follows with a slight ease (none under reduced motion) and closes on leave. The mask is
+    // in the photo's own (zoomed) space, so map the pointer through its scale and origin.
+    const img = band.querySelector<HTMLImageElement>('img');
+    const SPOT = 105; // css px on screen
+    const ease = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0.2;
+    const spot = { x: 0, y: 0, r: 0, tx: 0, ty: 0, tr: 0 };
+    let raf = 0;
+    let z = 1, ox = 0, oy = 0; // read once per hover, not per frame
+    const measure = () => {
+      z = Number(getComputedStyle(band).getPropertyValue('--zoom')) || 1;
+      ox = 0.5 * band.clientWidth;
+      oy = 0.72 * band.clientHeight;
     };
-    band.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse' || band.classList.contains('is-photo')) return;
-      clearTimeout(dwell);
-      dwell = window.setTimeout(show, 450);
+    const apply = () => {
+      band.style.setProperty('--sx', `${ox + (spot.x - ox) / z}px`);
+      band.style.setProperty('--sy', `${oy + (spot.y - oy) / z}px`);
+      band.style.setProperty('--sr', `${spot.r / z}px`);
+    };
+    const tick = () => {
+      raf = 0;
+      spot.x += (spot.tx - spot.x) * ease;
+      spot.y += (spot.ty - spot.y) * ease;
+      spot.r += (spot.tr - spot.r) * (ease === 1 ? 1 : 0.14);
+      apply();
+      const settled = Math.abs(spot.tx - spot.x) + Math.abs(spot.ty - spot.y) + Math.abs(spot.tr - spot.r) < 0.5;
+      // is-spot stays on: a closed spotlight (radius 0) masks the whole photo, and dropping the
+      // class would flash the full photo while its opacity transitions out.
+      if (!settled) raf = requestAnimationFrame(tick);
+    };
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    band.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse' || !img) return;
+      const b = band.getBoundingClientRect();
+      // Open from where the pointer came in.
+      spot.x = spot.tx = e.clientX - b.left;
+      spot.y = spot.ty = e.clientY - b.top;
+      spot.tr = SPOT;
+      measure();
+      band.classList.add('is-spot');
+      kick();
     });
-    band.addEventListener('pointerleave', () => {
-      clearTimeout(dwell);
-      if (!band.classList.contains('is-photo')) return;
-      band.classList.remove('is-photo');
-      field.resume();
+    band.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const b = band.getBoundingClientRect();
+      spot.tx = e.clientX - b.left;
+      spot.ty = e.clientY - b.top;
+      kick();
+    });
+    band.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      spot.tr = 0;
+      kick();
     });
   }
 </script>
@@ -351,14 +390,15 @@ const jsonLd = {
     transition: opacity var(--t-slow) var(--ease);
   }
   @media (hover: hover) {
-    /* With the ASCII field, the photo waits until the pointer rests (moving stirs the glyphs);
-       without JS it shows on plain hover. */
-    .band:not(.is-ascii):hover :global(img),
-    .band.is-photo :global(img) {
+    /* Without JS the whole photo shows on hover. With the ASCII field it shows only through a
+       soft spotlight around the pointer (--sx / --sy / --sr, set by the script). */
+    .band:not(.is-ascii):hover :global(img) {
       opacity: 1;
     }
-    .band.is-photo .ascii {
-      opacity: 0;
+    .band.is-spot :global(img) {
+      opacity: 1;
+      transition: none;
+      mask-image: radial-gradient(circle at var(--sx, 50%) var(--sy, 50%), #000 calc(var(--sr, 0px) * 0.45), transparent var(--sr, 0px));
     }
   }
   @media (hover: none) and (prefers-reduced-motion: no-preference) {
