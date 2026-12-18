@@ -200,6 +200,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
     cursor: grab;
     touch-action: pan-y;
   }
+  /* The gallery scrolls up / down itself, so it owns vertical swipes too. */
+  .slider[data-view='gallery'] .stage {
+    touch-action: none;
+  }
   .stage:active {
     cursor: grabbing;
   }
