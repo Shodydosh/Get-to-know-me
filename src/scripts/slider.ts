@@ -23,11 +23,16 @@ const vertex = /* glsl */ `
   uniform float uHalfW;  // half the stage width, px
   uniform float uRowY;   // centre line of the strip (focus) or of the card (gallery), px
   uniform float uBend;   // how much taller the strip gets at the screen edges
+  uniform vec2 uPlane;   // card size, px
+  uniform float uPad;    // px of margin drawn around the card (gallery corner marks), 0 = none
   varying vec2 vUv;
   void main() {
-    vUv = uv;
+    // The quad grows by uPad on every side so the corner marks can straddle the corners; vUv
+    // still runs 0..1 over the card itself and goes past it in the margin.
+    vec2 grow = 1.0 + 2.0 * uPad / uPlane;
+    vUv = (uv - 0.5) * grow + 0.5;
     // Curved strip (concave screen): the further from the centre, the taller.
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position.xy * grow, position.z, 1.0);
     float t = clamp(mv.x / uHalfW, -1.4, 1.4);
     mv.y = uRowY + (mv.y - uRowY) * (1.0 + uBend * t * t);
     gl_Position = projectionMatrix * mv;
@@ -51,6 +56,7 @@ const fragment = /* glsl */ `
   uniform float uScale;      // card size vs the focus card: keeps the edge warp light on small cards
   uniform float uAlpha;      // card fade (repeats fade through the focus <-> gallery morph)
   uniform vec2 uDir;         // unit direction the motion comes from (+x = the strip moving left)
+  uniform float uPad;        // > 0 on gallery cards: thin + marks centred on the four corners
   varying vec2 vUv;
 
   // The palette, 60 / 30 / 10: near-black ground, grey + white dots, one red-orange accent.
@@ -188,7 +194,24 @@ const fragment = /* glsl */ `
     return color;
   }
 
+  // Thin + centred on the nearest corner (the About portrait's marks): 1 px arms, light grey.
+  float cornerMark() {
+    vec2 c = vec2(vUv.x < 0.5 ? 0.0 : 1.0, vUv.y < 0.5 ? 0.0 : 1.0);
+    vec2 d = abs((vUv - c) * uPlane);
+    float arm = 6.5 * clamp(uScale / 0.6, 0.6, 1.0);
+    float h = (1.0 - smoothstep(0.3, 0.8, d.y)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.x));
+    float v = (1.0 - smoothstep(0.3, 0.8, d.x)) * (1.0 - smoothstep(arm - 0.5, arm + 0.5, d.y));
+    return max(h, v) * 0.6 * uAlpha;
+  }
+
   void main() {
+    float mark = uPad > 0.0 ? cornerMark() : 0.0;
+    if (vUv.x < 0.0 || vUv.x > 1.0 || vUv.y < 0.0 || vUv.y > 1.0) {
+      // The margin around a gallery card: only the marks.
+      if (mark < 0.002) discard;
+      gl_FragColor = vec4(C_HI * mark, mark);
+      return;
+    }
     vec2 aspect = vec2(uPlane.x / uPlane.y, 1.0);
     float sp = clamp(abs(uVelocity) * 4.0, 0.0, 1.0);
     float open = smoothstep(0.0, 1.0, uActive);
@@ -217,7 +240,7 @@ const fragment = /* glsl */ `
     else color = mix(closedLook(px), openLook(uv, px, aspect), open);
 
     alpha *= uAlpha;
-    gl_FragColor = vec4(color * alpha, alpha);
+    gl_FragColor = vec4(color * alpha, alpha) * (1.0 - mark) + vec4(C_HI * mark, mark);
   }
 `;
 
@@ -409,6 +432,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       uHalfW: { value: 1 },
       uRowY: { value: 0 },
       uBend: { value: 0.2 },
+      uPad: { value: 0 },
     },
   });
   const u = program.uniforms;
@@ -452,6 +476,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       u.uAlpha!.value = card.alpha;
       u.uRowY!.value = card.rowY;
       u.uBend!.value = card.bend;
+      u.uPad!.value = card.gallery ? 8 : 0;
       u.uVelocity!.value = f.vel;
       u.uDir!.value = f.dir;
       const lens = !card.gallery && card.active > 0.5 && view === 'focus' ? hover * card.active : 0;
