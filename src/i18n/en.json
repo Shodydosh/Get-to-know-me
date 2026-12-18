@@ -50,6 +50,7 @@
   "about.pipelineText": "Blender → EXR → After Effects, colour-managed in ACEScg with OCIO.",
   "about.cv": "Download CV (PDF)",
   "about.contact": "Contact",
+  "about.info": "Profile",
   "footer.rights": "© {year} Shod Nguyen",
   "notfound.title": "Page not found",
   "notfound.text": "This page doesn’t exist.",

@@ -2,7 +2,7 @@
 /**
  * About, as a poster (ref: Swiss concert poster): a heavy title row (handle left, name right),
  * one wide image band (the portrait, dithered; the photo resolves on hover / scroll), then
- * columns of small type with "Label:" / value pairs.
+ * the info as a system log like Showcase (log bar, "> " prompt, scattered lettered entries).
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,6 +22,11 @@ const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
 const links = profiles();
 const site = Astro.site ?? new URL(Astro.url.origin);
 // The photo shows the same crop as the dither band: object-position y in % of the free space.
+const hasContact = Boolean(SITE.email) || links.length > 0 || hasCv;
+const entries = hasContact ? 5 : 4;
+const name = SITE.name.toUpperCase();
+const year = new Date().getFullYear();
+const pad = (i: number) => String(i).padStart(2, '0');
 const bandY = `${((BAND.top / (900 - BAND.height)) * 100).toFixed(2)}%`;
 
 const jsonLd = {
@@ -69,48 +74,83 @@ const jsonLd = {
       />
     </figure>
 
-    <div class="p-foot">
-      <p class="p-bio">{t(lang, 'about.bio')}</p>
+    <section class="info mono" aria-labelledby="info-h">
+      <header class="log">
+        <p class="log-line">
+          <span>[ OS</span><span>{name}®</span><span>{pad(entries)} ]</span>
+        </p>
+        <p class="log-mid muted" aria-hidden="true">PROFILE.LOG // v2.6</p>
+        <p class="log-right">{name}, {t(lang, 'showcase.based')} © {year}</p>
+      </header>
 
-      <dl class="p-pairs">
-        <dt>{t(lang, 'about.based')}:</dt>
-        <dd>{SITE.location[lang]}</dd>
-        <dt>{t(lang, 'about.languages')}:</dt>
-        <dd>{t(lang, 'about.languagesText')}</dd>
-        <dt>{t(lang, 'about.pipeline')}:</dt>
-        <dd>{t(lang, 'about.pipelineText')}</dd>
-      </dl>
+      <div class="lead">
+        <h2 class="lead-id" id="info-h">
+          <span aria-hidden="true">001</span>
+          <span>{t(lang, 'about.info')}</span>
+        </h2>
+        <p class="p-prompt">
+          <span aria-hidden="true">&gt;</span>
+          <span>{t(lang, 'about.bio')}</span>
+        </p>
+      </div>
 
-      <dl class="p-pairs">
-        <dt>{t(lang, 'about.tools')}:</dt>
-        <dd>
-          <ul role="list" class="tools">
-            {tools.map((tool) => <li>{tool}</li>)}
-          </ul>
-        </dd>
-      </dl>
-
-      {
-        (SITE.email || links.length > 0 || hasCv) && (
-          <dl class="p-pairs">
-            <dt>{t(lang, 'about.contact')}:</dt>
-            <dd class="links">
-              {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
-              {links.map((l) => (
-                <a href={l.url} rel="me noopener" target="_blank">
-                  {l.label} <span aria-hidden="true">↗</span>
-                </a>
-              ))}
-              {hasCv && (
-                <a href="/cv.pdf" download>
-                  {t(lang, 'about.cv')}
-                </a>
-              )}
-            </dd>
-          </dl>
-        )
-      }
-    </div>
+      {/* Entries scattered on 12 columns (--c start column, --d drop in lines), like Showcase. */}
+      <div class="index">
+        <dl class="item" style="--c: 2; --d: 0">
+          <dt><span class="idx" aria-hidden="true">(A)</span>{t(lang, 'about.based')}</dt>
+          <dd>{SITE.location[lang]}</dd>
+        </dl>
+        <p class="frag muted" aria-hidden="true" style="--c: 6; --d: 2">N 21°01′ / E 105°51′</p>
+        <dl class="item right" style="--c: 10; --d: 1">
+          <dt><span class="idx" aria-hidden="true">(B)</span>{t(lang, 'about.languages')}</dt>
+          <dd>{t(lang, 'about.languagesText')}</dd>
+        </dl>
+        <dl class="item wide" style="--c: 4; --d: 1">
+          <dt><span class="idx" aria-hidden="true">(C)</span>{t(lang, 'about.pipeline')}</dt>
+          <dd>{t(lang, 'about.pipelineText')}</dd>
+        </dl>
+        <p class="frag muted" aria-hidden="true" style="--c: 10; --d: 3">EXR / ACEScg / OCIO</p>
+        <dl class="item" style="--c: 1; --d: 1">
+          <dt><span class="idx" aria-hidden="true">(D)</span>{t(lang, 'about.tools')}</dt>
+          <dd>
+            <ul role="list" class="tools">
+              {tools.map((tool) => <li>{tool}</li>)}
+            </ul>
+          </dd>
+        </dl>
+        {
+          hasContact && (
+            <dl class="item" style="--c: 6; --d: 2">
+              <dt><span class="idx" aria-hidden="true">(E)</span>{t(lang, 'about.contact')}</dt>
+              <dd class="links">
+                {SITE.email && (
+                  <a href={`mailto:${SITE.email}`}>
+                    {SITE.email}
+                    <span class="cursor" aria-hidden="true">_</span>
+                  </a>
+                )}
+                {links.map((l) => (
+                  <a href={l.url} rel="me noopener" target="_blank">
+                    {l.label} <span aria-hidden="true">↗</span>
+                    <span class="cursor" aria-hidden="true">_</span>
+                  </a>
+                ))}
+                {hasCv && (
+                  <a href="/cv.pdf" download>
+                    {t(lang, 'about.cv')}
+                    <span class="cursor" aria-hidden="true">_</span>
+                  </a>
+                )}
+              </dd>
+            </dl>
+          )
+        }
+        {/* Accent only on the small square mark. */}
+        <p class="frag muted" aria-hidden="true" style="--c: 11; --d: 4">
+          GMT+7 <span class="frag-mark">■</span> {year}
+        </p>
+      </div>
+    </section>
   </article>
 </Base>
 
@@ -200,40 +240,113 @@ const jsonLd = {
     }
   }
 
-  /* Columns of small type: bio, then "Label:" / value pairs. */
-  .p-foot {
+  /* The info, as a system log (same language as Showcase): a log bar, a "> " prompt,
+     then lettered entries scattered across 12 columns with a few stray fragments. */
+  .info {
+    --cols: 12;
+    padding-top: var(--s-8);
+    font-weight: 600;
+  }
+  .log,
+  .lead,
+  .index {
     display: grid;
-    gap: var(--s-6) var(--s-5);
-    font-size: var(--step-0);
-    line-height: 1.35;
-    align-items: start;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    gap: var(--s-3);
   }
-  @media (min-width: 700px) {
-    .p-foot {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  .log {
+    margin-bottom: var(--s-8);
   }
-  @media (min-width: 1100px) {
-    .p-foot {
-      grid-template-columns: 3fr 4fr 2fr 3fr;
-    }
-  }
-  .p-bio {
-    margin: 0;
-    max-width: 34ch;
-    text-wrap: pretty;
-  }
-  .p-pairs {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 2px var(--s-4);
+  .log p {
     margin: 0;
   }
-  .p-pairs dt {
+  .log-line {
+    grid-column: 2 / span 4;
+    display: flex;
+    justify-content: space-between;
+  }
+  .log-mid {
+    grid-column: 7 / span 2;
+    margin-top: 2.8em !important;
+  }
+  .log-right {
+    grid-column: 9 / -1;
+    text-align: right;
     color: var(--muted);
   }
-  .p-pairs dd {
+
+  .lead {
+    margin-bottom: var(--s-8);
+  }
+  .lead-id {
+    grid-column: 3 / span 4;
+    display: flex;
+    gap: var(--s-5);
     margin: 0;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .p-prompt {
+    grid-column: 7 / -1;
+    display: grid;
+    grid-template-columns: 1.6em 1fr;
+    margin: 0;
+    max-width: 56ch;
+    text-transform: none;
+    letter-spacing: 0;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
+  /* (A) LABEL / value, scattered. */
+  .index {
+    gap: var(--s-4) var(--s-3);
+    line-height: 1.4;
+  }
+  .item,
+  .frag {
+    grid-column: var(--c) / span 3;
+    margin: calc(var(--d, 0) * 1.4em) 0 0;
+  }
+  .item.wide {
+    grid-column: var(--c) / span 4;
+  }
+  .item {
+    position: relative;
+    padding-left: 3.2em;
+  }
+  .item.right {
+    justify-self: end;
+    text-align: right;
+    padding-left: 0;
+    padding-right: 3.2em;
+  }
+  .idx {
+    position: absolute;
+    left: 0;
+    color: var(--muted);
+  }
+  .item.right .idx {
+    left: auto;
+    right: 0;
+  }
+  .item dt {
+    color: var(--muted);
+  }
+  .item dd {
+    margin: 0;
+  }
+  .frag {
+    grid-column: var(--c) / span 2;
+    font-weight: 400;
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .frag-mark,
+  .cursor {
+    color: var(--accent);
   }
   .tools {
     margin: 0;
@@ -247,12 +360,32 @@ const jsonLd = {
   .links a {
     display: inline-flex;
     align-items: center;
+    gap: 0.4em;
     min-height: 24px; /* WCAG 2.5.8 target size */
     text-decoration: none;
+    color: var(--text);
+  }
+  /* The blinking cursor marks the link under the pointer / focus (as on Showcase entries). */
+  .cursor {
+    visibility: hidden;
+    margin-left: -0.2em;
+  }
+  .links a:focus-visible .cursor {
+    visibility: visible;
   }
   @media (hover: hover) {
-    .links a:hover {
-      color: var(--accent);
+    .links a:hover .cursor {
+      visibility: visible;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cursor {
+      animation: blink 1.1s steps(1) infinite;
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
     }
   }
 
@@ -265,11 +398,53 @@ const jsonLd = {
     .band {
       aspect-ratio: 16 / 9;
     }
-    .p-pairs {
-      grid-template-columns: 1fr;
+  }
+
+  /* Phones: one column, the scatter becomes an indent only (as on Showcase). */
+  @media (max-width: 720px) {
+    .info {
+      --cols: 6;
+      padding-top: var(--s-6);
     }
-    .p-pairs dd + dt {
-      margin-top: var(--s-2);
+    .log-line {
+      grid-column: 1 / span 4;
+    }
+    .log-mid {
+      display: none;
+    }
+    .log-right {
+      grid-column: 5 / -1;
+    }
+    .lead-id,
+    .p-prompt {
+      grid-column: 1 / -1;
+    }
+    .lead {
+      row-gap: var(--s-5);
+    }
+    .index {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-5);
+    }
+    .item,
+    .item.right,
+    .frag {
+      justify-self: stretch;
+      text-align: left;
+      margin-left: calc((var(--c) - 1) * 4%);
+      margin-top: calc(var(--d, 0) * 0.4em);
+    }
+    .item.right {
+      padding-left: 3.2em;
+      padding-right: 0;
+    }
+    .item.right .idx {
+      left: 0;
+      right: auto;
+    }
+    .frag {
+      white-space: normal;
     }
   }
 </style>
