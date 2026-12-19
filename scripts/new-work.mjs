@@ -12,8 +12,8 @@
  * --breakdown  pairs named <n>_plate.* + <n>_final.* (or _before / _after).
  * --cover      16:9 image, ≥ 2560 px wide. Default: the first still, else a frame of the clip.
  *
- * Source files are only read, never moved or deleted. Missing media get dark placeholders
- * and the work stays `draft: true`, so the site keeps building until the real files arrive.
+ * Source files are only read, never moved or deleted. Without a clip the `clip` line is left
+ * out; without any image the cover is a dark placeholder. The work starts as `draft: true`.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -112,10 +112,7 @@ if (opts.clip) {
   console.log(`✓ clip ${len.toFixed(1)} s → clip.mp4 ${kb(size(mp4))}, clip.webm ${kb(size(webm))}`);
   hasClip = true;
 } else {
-  const dark = 'color=c=0x141416:s=1280x720:r=24';
-  ffmpeg('-f', 'lavfi', '-i', dark, '-t', '2', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '30', join(dir, 'clip.mp4'));
-  ffmpeg('-f', 'lavfi', '-i', dark, '-t', '2', '-an', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '50', join(dir, 'clip.webm'));
-  notes.push('no --clip given: clip.mp4 / clip.webm are 2 s dark placeholders');
+  notes.push('no --clip given: the work has no clip, so its cover is shown instead');
 }
 
 // stills
@@ -183,10 +180,10 @@ if (breakdown.length) {
     .join('\n');
   en = en.replace('breakdown: []', `breakdown:\n${lines}`);
 }
+if (!hasClip) en = en.replace(/^clip: .*\n/m, '# No clip yet: add `clip: ./clip.mp4` once clip.mp4 and clip.webm are here.\n');
 writeFileSync(join(dir, 'index.md'), en);
 writeFileSync(join(dir, 'index.vi.md'), vi);
 
 console.log(`\n✓ created src/content/works/${slug}/ (draft: true)`);
-if (!hasClip) console.log('  Add sh0d\'s clip, then re-run or replace clip.mp4 / clip.webm.');
 for (const n of notes) console.log(`  ! ${n}`);
 console.log(`\nNext: fill in index.md + index.vi.md, set draft: false, then npm run build.\n`);

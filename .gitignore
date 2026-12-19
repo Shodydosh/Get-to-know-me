@@ -9,6 +9,11 @@ dist/
 # QA screenshots and audit output
 .qa/
 
+# sh0d's drop folder for new works: only the guide and the empty form are tracked
+inbox/*
+!inbox/README.md
+!inbox/_MAU/
+
 # env
 .env
 .env.*
