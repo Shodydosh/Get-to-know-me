@@ -415,13 +415,6 @@ const name = SITE.name.toUpperCase();
     height: 100%;
     object-fit: cover;
   }
-  .tile-media :global(img) {
-    filter: grayscale(1) contrast(1.05);
-    transition: filter var(--t-mid) var(--ease);
-  }
-  .tile a:global(.is-on) .tile-media :global(img) {
-    filter: none;
-  }
   .tile-media video {
     opacity: 0;
     transition: opacity var(--t-mid) var(--ease);
