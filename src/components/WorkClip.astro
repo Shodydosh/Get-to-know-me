@@ -1,6 +1,6 @@
 ---
 import type { ImageMetadata } from 'astro';
-import { getImage } from 'astro:assets';
+import { getImage, Image } from 'astro:assets';
 
 interface Props {
   mp4: string;
@@ -9,19 +9,24 @@ interface Props {
   label: string;
   /** Load and play right away (true for the clip at the top of a project page). */
   eager?: boolean;
+  /** Native controls and the video's own shape, for breakdown videos people pause and scrub. */
+  controls?: boolean;
 }
-const { mp4, webm, poster, label, eager = false } = Astro.props;
-const posterImg = await getImage({ src: poster, width: 1600, format: 'webp', quality: 72 });
+const { mp4, webm, poster, label, eager = false, controls = false } = Astro.props;
+const posterImg = eager ? await getImage({ src: poster, width: 1600, format: 'webp', quality: 72 }) : null;
 ---
 
-<work-clip class="clip">
+<work-clip class="clip" style={controls ? `aspect-ratio: ${poster.width} / ${poster.height}; max-width: calc(85svh * ${(poster.width / poster.height).toFixed(4)})` : undefined}>
+  {/* Below the fold the poster is a lazy <img> behind the video: a poster attribute loads at once. */}
+  {!eager && <Image src={poster} alt="" widths={[640, 1080, 1600]} sizes="(min-width: 1440px) 1376px, 100vw" loading="lazy" />}
   <video
     muted
     loop
     playsinline
     disablepictureinpicture
+    controls={controls}
     preload={eager ? 'auto' : 'none'}
-    poster={posterImg.src}
+    poster={posterImg?.src}
     aria-label={label}
     width="1280"
     height="720"
@@ -55,6 +60,7 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp', qua
       );
       io.observe(video);
 
+      if (video.controls) return; // the native controls handle taps
       this.addEventListener('click', () => {
         if (video.paused) video.play().catch(() => {});
         else video.pause();
@@ -72,7 +78,10 @@ const posterImg = await getImage({ src: poster, width: 1600, format: 'webp', qua
     background: var(--raised);
     overflow: hidden;
   }
-  video {
+  video,
+  .clip :global(img) {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;

@@ -20,7 +20,7 @@ You are the **content / media developer** on the portfolio dev team at `F:\4. CO
   - A second, square image in `cover/` becomes `coverSquare`.
 - Use `npm run new-work -- <slug> --title … --year … --clip <video> --start <s> --duration <s> --stills <folder> --breakdown <folder> --cover <image>`. It only reads sh0d's source files and never moves or deletes them.
 - **Clip:** sh0d's own render or edit, ≤ 10 s, no audio (`-an`), 1280 px wide, H.264 MP4 + VP9 WebM, each ≤ 3 MB. Check the result with `ffprobe`. No clip given: leave `clip` out (the cover is shown) and say so; don't invent one.
-- **Cover:** 16:9, ≥ 2560 px source. **Stills:** ≤ ~500 KB each. **Breakdown:** pairs named `<n>_plate` / `<n>_final`.
+- **Cover:** 16:9, ≥ 2560 px source. **Stills:** ≤ ~500 KB each. **Breakdown:** videos (≤ 60 s, no audio, MP4 + WebM each ≤ 8 MB, `breakdown_videos`) and / or pairs named `<n>_plate` / `<n>_final`. The script handles both from one folder.
 - **`youtube`:** the artist's original MV, never sh0d's upload. No YouTube link given → leave it commented out and say so.
 - **Frontmatter:** follow the schema in the skill's Content model. Credit collaborators exactly as given.
   - Year, role, category and tools can be guessed. List every guess in the report.

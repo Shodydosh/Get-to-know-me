@@ -30,6 +30,10 @@ summary: ""                      # one sentence for search results and link prev
 breakdown: []
 #  - { before: ./breakdown/01_plate.jpg, after: ./breakdown/01_final.jpg, label: "Classroom CG extension" }
 
+# Breakdown videos from ./breakdown/ (≤ 60 s, no audio), instead of or next to the pairs.
+breakdown_videos: []
+#  - { video: ./breakdown/video_01.mp4, poster: ./breakdown/video_01_poster.jpg, label: "Layers" }
+
 # Credits shown under the original MV, exactly as given.
 credits: []
 #  - { role: Director, name: "@handle" }

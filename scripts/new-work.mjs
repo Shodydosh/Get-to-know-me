@@ -9,7 +9,8 @@
  * --clip       sh0d's own render or edit. Trimmed to ≤ 10 s, audio stripped, 1280 px wide,
  *              encoded to clip.mp4 (H.264) + clip.webm (VP9), each ≤ 3 MB.
  * --stills     every jpg/png/webp/tif in the folder, resized to ≤ 2560 px, JPG ≤ 500 KB.
- * --breakdown  pairs named <n>_plate.* + <n>_final.* (or _before / _after).
+ * --breakdown  pairs named <n>_plate.* + <n>_final.* (or _before / _after), and / or videos:
+ *              first 60 s of each, audio stripped, MP4 + WebM, each ≤ 8 MB, plus a poster frame.
  * --cover      16:9 image, ≥ 2560 px wide. Default: the first still, else a frame of the clip.
  *
  * Source files are only read, never moved or deleted. Without a clip the `clip` line is left
@@ -24,6 +25,9 @@ const TEMPLATE = join(ROOT, 'docs', 'work-template');
 const WORKS = join(ROOT, 'src', 'content', 'works');
 const MAX_CLIP = 3 * 1024 * 1024;
 const MAX_STILL = 500 * 1024;
+const MAX_BREAKDOWN_VIDEO = 8 * 1024 * 1024;
+const BREAKDOWN_SECONDS = 60;
+const VIDEO = /\.(mp4|mov|webm|mkv|avi|m4v)$/i;
 const IMAGE = /\.(jpe?g|png|webp|tiff?)$/i;
 
 // ---------- args ----------
@@ -85,6 +89,21 @@ function toJpg(src, out, maxEdge, budget) {
   notes.push(`${basename(out)} is still ${kb(size(out))} at the lowest quality step`);
 }
 
+/** Encode H.264 + VP9, lowering quality step by step until each file fits the budget. */
+function encode(base, mp4, webm, budget) {
+  for (const crf of [23, 26, 29, 32, 35]) {
+    ffmpeg(...base, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', String(crf), '-movflags', '+faststart', mp4);
+    if (size(mp4) <= budget) break;
+  }
+  for (const crf of [34, 38, 42, 46, 50]) {
+    ffmpeg(...base, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(crf), '-row-mt', '1', webm);
+    if (size(webm) <= budget) break;
+  }
+  return size(mp4) <= budget && size(webm) <= budget;
+}
+
+const breakdownLabel = (key, n) => capitalize(key.replace(/^\d+[_-]?/, '').replace(/[_-]+/g, ' ').trim()) || `Breakdown ${n}`;
+
 // ---------- folder + copy ----------
 mkdirSync(join(dir, 'stills'), { recursive: true });
 mkdirSync(join(dir, 'breakdown'), { recursive: true });
@@ -100,15 +119,7 @@ if (opts.clip) {
   const base = ['-ss', String(start), '-t', len.toFixed(2), '-i', clipSource, '-an', '-vf', 'scale=1280:-2'];
   const mp4 = join(dir, 'clip.mp4');
   const webm = join(dir, 'clip.webm');
-  for (const crf of [23, 26, 29, 32, 35]) {
-    ffmpeg(...base, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', String(crf), '-movflags', '+faststart', mp4);
-    if (size(mp4) <= MAX_CLIP) break;
-  }
-  for (const crf of [34, 38, 42, 46, 50]) {
-    ffmpeg(...base, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(crf), '-row-mt', '1', webm);
-    if (size(webm) <= MAX_CLIP) break;
-  }
-  if (size(mp4) > MAX_CLIP || size(webm) > MAX_CLIP) notes.push('clip is over 3 MB even at the lowest quality step; trim it shorter with --duration');
+  if (!encode(base, mp4, webm, MAX_CLIP)) notes.push('clip is over 3 MB even at the lowest quality step; trim it shorter with --duration');
   console.log(`✓ clip ${len.toFixed(1)} s → clip.mp4 ${kb(size(mp4))}, clip.webm ${kb(size(webm))}`);
   hasClip = true;
 } else {
@@ -132,6 +143,7 @@ if (opts.stills) {
 
 // breakdown pairs
 const breakdown = [];
+const breakdownVideos = [];
 if (opts.breakdown) {
   const folder = source(opts.breakdown, 'Breakdown folder');
   const files = readdirSync(folder).filter((f) => IMAGE.test(f));
@@ -153,7 +165,20 @@ if (opts.breakdown) {
     const id = String(n).padStart(2, '0');
     toJpg(join(folder, pair.before), join(dir, 'breakdown', `${id}_plate.jpg`), 2560, MAX_STILL);
     toJpg(join(folder, pair.after), join(dir, 'breakdown', `${id}_final.jpg`), 2560, MAX_STILL);
-    breakdown.push({ id, label: capitalize(key.replace(/^\d+[_-]?/, '').replace(/[_-]+/g, ' ').trim()) || `Breakdown ${n}` });
+    breakdown.push({ id, label: breakdownLabel(key, n) });
+  }
+  for (const [i, f] of readdirSync(folder).filter((f) => VIDEO.test(f)).sort().entries()) {
+    const src = join(folder, f);
+    const id = `video_${String(i + 1).padStart(2, '0')}`;
+    const total = duration(src);
+    const len = Math.min(total, BREAKDOWN_SECONDS);
+    const out = (ext) => join(dir, 'breakdown', `${id}${ext}`);
+    if (total > BREAKDOWN_SECONDS) notes.push(`${f} is ${Math.round(total)} s long; only the first ${BREAKDOWN_SECONDS} s are used`);
+    const base = ['-t', len.toFixed(2), '-i', src, '-an', '-vf', "scale='min(1280,iw)':-2"];
+    if (!encode(base, out('.mp4'), out('.webm'), MAX_BREAKDOWN_VIDEO)) notes.push(`${f} is over 8 MB even at the lowest quality step; use a shorter cut`);
+    ffmpeg('-ss', (len / 2).toFixed(2), '-i', src, '-frames:v', '1', '-q:v', '3', out('_poster.jpg'));
+    breakdownVideos.push({ id, label: breakdownLabel(basename(f, extname(f)), i + 1) });
+    console.log(`✓ breakdown video ${len.toFixed(1)} s → ${id}.mp4 ${kb(size(out('.mp4')))}, ${id}.webm ${kb(size(out('.webm')))}`);
   }
   console.log(`✓ ${breakdown.length} breakdown pairs`);
 }
@@ -179,6 +204,12 @@ if (breakdown.length) {
     .map((b) => `  - { before: ./breakdown/${b.id}_plate.jpg, after: ./breakdown/${b.id}_final.jpg, label: "${b.label}" }`)
     .join('\n');
   en = en.replace('breakdown: []', `breakdown:\n${lines}`);
+}
+if (breakdownVideos.length) {
+  const lines = breakdownVideos
+    .map((b) => `  - { video: ./breakdown/${b.id}.mp4, poster: ./breakdown/${b.id}_poster.jpg, label: "${b.label}" }`)
+    .join('\n');
+  en = en.replace('breakdown_videos: []', `breakdown_videos:\n${lines}`);
 }
 if (!hasClip) en = en.replace(/^clip: .*\n/m, '# No clip yet: add `clip: ./clip.mp4` once clip.mp4 and clip.webm are here.\n');
 writeFileSync(join(dir, 'index.md'), en);

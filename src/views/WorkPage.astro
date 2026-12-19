@@ -36,7 +36,7 @@ const path = `/works/${work.slug}/`;
 // Section indexes [01] [02] … count only the sections this work actually has.
 const sections = [
   work.stills.length > 0 && 'stills',
-  work.breakdown.length > 0 && 'breakdown',
+  (work.breakdown.length > 0 || work.breakdownVideos.length > 0) && 'breakdown',
   (d.youtube || d.credits.length > 0) && 'original',
 ].filter(Boolean) as string[];
 const num = (id: string) => String(sections.indexOf(id) + 1).padStart(2, '0');
@@ -162,13 +162,19 @@ const jsonLd = {
     }
 
     {
-      work.breakdown.length > 0 && (
+      (work.breakdown.length > 0 || work.breakdownVideos.length > 0) && (
         <section class="work-section container" aria-labelledby="breakdown">
           <h2 id="breakdown" class="mono muted index-label">
             <span class="n">{num('breakdown')}</span>
             {t(lang, 'work.breakdown')}
           </h2>
           <div class="breakdowns reveal">
+            {work.breakdownVideos.map((b) => (
+              <figure class="breakdown-video">
+                <WorkClip mp4={b.mp4} webm={b.webm} poster={b.poster} label={`${work.title}: ${b.label}`} controls />
+                <figcaption class="mono muted">{b.label}</figcaption>
+              </figure>
+            ))}
             {work.breakdown.map((b) => (
               <BeforeAfter before={b.before} after={b.after} label={b.label} lang={lang} />
             ))}
@@ -303,13 +309,20 @@ const jsonLd = {
     width: 100%;
     height: auto;
   }
-  .work:global(.hero-first) :global(:is(.still img, .pager-cover, .yt-poster img)) {
+  .work:global(.hero-first) :global(:is(.still img, .breakdown-video img, .pager-cover, .yt-poster img)) {
     display: none;
   }
 
   .breakdowns {
     display: grid;
     gap: var(--s-8);
+  }
+
+  .breakdown-video {
+    margin: 0;
+  }
+  .breakdown-video figcaption {
+    margin-top: var(--s-3);
   }
 
   .original-grid {

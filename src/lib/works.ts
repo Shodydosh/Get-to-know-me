@@ -4,8 +4,8 @@ import type { Lang } from '../i18n/t';
 
 type Entry = CollectionEntry<'works'>;
 
-/** Every clip file in a work folder, keyed by "<slug>/<file>". */
-const clipFiles = import.meta.glob<string>('/src/content/works/*/clip.{mp4,webm}', {
+/** Every video file in a work folder (clip, breakdown videos), keyed by its full path. */
+const videoFiles = import.meta.glob<string>(['/src/content/works/*/clip.{mp4,webm}', '/src/content/works/*/breakdown/*.{mp4,webm}'], {
   query: '?url',
   import: 'default',
   eager: true,
@@ -29,15 +29,16 @@ export interface Work {
   clip?: { mp4: string; webm?: string };
   stills: ImageMetadata[];
   breakdown: { before: ImageMetadata; after: ImageMetadata; label: string }[];
+  breakdownVideos: { mp4: string; webm?: string; poster: ImageMetadata; label: string }[];
   /** The VI entry when lang is "vi" (for its rendered body). */
   viEntry?: CollectionEntry<'worksVi'>;
 }
 
-function clipFor(slug: string, clip: string) {
-  const name = clip.replace(/^\.\//, '');
-  const mp4 = clipFiles[`/src/content/works/${slug}/${name}`];
-  if (!mp4) throw new Error(`[works] ${slug}: clip "${clip}" not found next to index.md`);
-  const webm = clipFiles[`/src/content/works/${slug}/${name.replace(/\.mp4$/, '.webm')}`];
+function videoFor(slug: string, file: string) {
+  const name = file.replace(/^\.\//, '');
+  const mp4 = videoFiles[`/src/content/works/${slug}/${name}`];
+  if (!mp4) throw new Error(`[works] ${slug}: video "${file}" not found`);
+  const webm = videoFiles[`/src/content/works/${slug}/${name.replace(/\.mp4$/, '.webm')}`];
   return { mp4, webm };
 }
 
@@ -61,17 +62,23 @@ export async function getWorks(lang: Lang): Promise<Work[]> {
       if (!viEntry) throw new Error(`[works] ${entry.id}: index.vi.md is missing (every work needs EN + VI)`);
       const d = entry.data;
       const labelsVi = viEntry.data.breakdown_labels_vi ?? [];
+      const videoLabelsVi = viEntry.data.breakdown_video_labels_vi ?? [];
       return {
         slug: entry.id,
         entry,
         data: d,
         title: lang === 'vi' ? (viEntry.data.title_vi ?? d.title) : d.title,
         summary: lang === 'vi' ? (viEntry.data.summary_vi ?? d.summary) : d.summary,
-        clip: d.clip ? clipFor(entry.id, d.clip) : undefined,
+        clip: d.clip ? videoFor(entry.id, d.clip) : undefined,
         stills: stillsFor(entry.id),
         breakdown: d.breakdown.map((b, i) => ({
           ...b,
           label: lang === 'vi' ? (labelsVi[i] ?? b.label) : b.label,
+        })),
+        breakdownVideos: d.breakdown_videos.map((b, i) => ({
+          ...videoFor(entry.id, b.video),
+          poster: b.poster,
+          label: lang === 'vi' ? (videoLabelsVi[i] ?? b.label) : b.label,
         })),
         viEntry: lang === 'vi' ? viEntry : undefined,
       } satisfies Work;

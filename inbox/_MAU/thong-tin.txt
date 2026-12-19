@@ -29,7 +29,7 @@ Ví dụ  Director: @choann_studio
 === ẢNH VÀ CLIP ===
 Clip lấy từ giây thứ mấy (tối đa 10 giây, bỏ trống = từ đầu):
 Ảnh nào làm cover (tên file, bỏ trống = file trong folder cover):
-Chú thích từng cặp breakdown (ví dụ  01: mở rộng lớp học):
+Chú thích breakdown, từng video hoặc cặp ảnh (ví dụ  01: mở rộng lớp học):
 
 === HIỂN THỊ ===
 Cho lên đầu trang chủ không (có / không):

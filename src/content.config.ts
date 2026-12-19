@@ -44,6 +44,19 @@ const works = defineCollection({
       breakdown: z
         .array(z.object({ before: image(), after: image(), label: z.string() }))
         .default([]),
+      /**
+       * Breakdown videos, instead of or next to the before / after pairs: ≤ 60 s, no audio, ≤ 8 MB
+       * per file. The .webm with the same name must sit next to the .mp4.
+       */
+      breakdown_videos: z
+        .array(
+          z.object({
+            video: z.string().regex(/^\.\/breakdown\/[\w.-]+\.mp4$/, 'video must be ./breakdown/<name>.mp4'),
+            poster: image(),
+            label: z.string(),
+          }),
+        )
+        .default([]),
       credits: z.array(z.object({ role: z.string(), name: z.string() })).default([]),
     }),
 });
@@ -55,6 +68,7 @@ const worksVi = defineCollection({
     title_vi: z.string().optional(),
     summary_vi: z.string().optional(),
     breakdown_labels_vi: z.array(z.string()).optional(),
+    breakdown_video_labels_vi: z.array(z.string()).optional(),
   }),
 });
 
