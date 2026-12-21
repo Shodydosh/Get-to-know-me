@@ -91,9 +91,10 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
       current = next;
     };
     root.querySelectorAll<HTMLElement>('.row').forEach((row) => {
-      const on = () => show(row.dataset.i);
-      row.addEventListener('pointerenter', on);
-      row.addEventListener('focusin', on);
+      row.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'touch') show(row.dataset.i);
+      });
+      row.addEventListener('focusin', () => show(row.dataset.i));
     });
     root.querySelector('.index-list')?.addEventListener('pointerleave', () => show(undefined));
     root.addEventListener('focusout', (e) => {
@@ -142,6 +143,7 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
   }
   .row-num {
     color: var(--muted);
+    transition: color var(--t-fast) var(--ease);
   }
   .row-title {
     font-size: var(--step-3);
@@ -162,9 +164,15 @@ const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
     .row a:hover .row-title {
       transform: translateX(var(--s-2));
     }
+    .row a:hover .row-num {
+      color: var(--accent);
+    }
   }
   .index-list:has(a:focus-visible) .row a:not(:focus-visible) {
     opacity: 0.35;
+  }
+  .row a:focus-visible .row-num {
+    color: var(--accent);
   }
 
   @media (max-width: 639px) {

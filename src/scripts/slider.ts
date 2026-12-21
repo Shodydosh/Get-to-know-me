@@ -283,9 +283,11 @@ async function prewarmProgram(gl: WebGLRenderingContext | WebGL2RenderingContext
 export async function mountSlider(root: HTMLElement, items: SliderItem[], stills: SliderStill[] = []) {
   const stage = root.querySelector<HTMLElement>('[data-stage]')!;
   const strip = root.querySelector<HTMLElement>('[data-strip]')!;
+  const caption = root.querySelector<HTMLElement>('[data-caption]')!;
   const captionTitle = root.querySelector<HTMLElement>('[data-caption-title]')!;
   const captionMeta = root.querySelector<HTMLElement>('[data-caption-meta]')!;
   const captionMetaRow = captionMeta.parentElement!;
+  const live = root.querySelector<HTMLElement>('[data-slider-live]');
   let captionShown = -1;
   const counter = root.querySelector<HTMLElement>('[data-counter]')!;
   const counterBox = counter.parentElement!;
@@ -537,6 +539,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
   let dragVel = 0; // cards per frame while dragging, for the throw on release
   let hover = 0; // pixel lens under the pointer on the active card
   let hoverTarget = 0;
+  let hoveredSlot: number | null = null; // closed slice under the pointer (brightens its tag)
   let lastMove = 0; // last pointer move over the open card (the lens follows it at full rate)
   const mouse: [number, number] = [0, 0];
   let lastInput = 0;
@@ -749,6 +752,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     w: number;
     h: number;
     d: number;
+    slot: number;
     item: number;
     still: number;
   }
@@ -764,6 +768,9 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     if (!first) {
       captionTitle.textContent = it.title;
       captionMeta.textContent = `${it.year} · ${it.cats}`;
+      if (live && root.classList.contains('is-touched')) {
+        live.textContent = `${it.title} (${index + 1} / ${n})`;
+      }
     }
     counter.textContent = pad(index + 1);
 
@@ -826,9 +833,11 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
   let dragY = 0;
   let dragMoved = 0;
   stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     dragX = e.clientX;
     dragY = e.clientY;
     dragMoved = 0;
+    hoveredSlot = null;
     // Catch the globe: a touch stops any glide where it is.
     gGlide[0] = 0;
     gGlide[1] = 0;
@@ -839,10 +848,11 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
   });
   stage.addEventListener('pointermove', (e) => {
     if (dragX === null) {
-      // Focus: the centred card opens, anywhere else drags. Gallery: every still opens its work.
+      // Focus: active opens, slices select; Gallery: every still opens its work.
       const h = hit(e);
       const onActive = Boolean(h && view === 'focus' && Math.abs(h.d) < 0.5);
-      stage.style.cursor = h && (onActive || view === 'gallery') ? 'pointer' : 'grab';
+      stage.style.cursor = h ? 'pointer' : 'grab';
+      hoveredSlot = h && view === 'focus' && !onActive && e.pointerType === 'mouse' ? h.slot : null;
       hoverTarget = onActive && e.pointerType === 'mouse' ? 1 : 0;
       if (onActive && h) {
         const rect = stage.getBoundingClientRect();
@@ -912,10 +922,21 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     endDrag(e);
   });
   stage.addEventListener('pointercancel', () => (dragX = null));
-  stage.addEventListener('pointerleave', () => (hoverTarget = 0));
+  stage.addEventListener('pointerleave', () => {
+    hoverTarget = 0;
+    hoveredSlot = null;
+  });
+
+  const openHref = (href: string, e?: MouseEvent | PointerEvent) => {
+    if (e && (e.metaKey || e.ctrlKey || e.button === 1)) {
+      window.open(href, '_blank', 'noopener');
+    } else {
+      location.href = href;
+    }
+  };
 
   /** The card under the pointer (as drawn last frame). */
-  const hit = (e: PointerEvent) => {
+  const hit = (e: MouseEvent) => {
     const rect = stage.getBoundingClientRect();
     const px = e.clientX - rect.left - width / 2;
     const py = rect.top + height / 2 - e.clientY;
@@ -929,10 +950,33 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     const h = hit(e);
     if (!h) return;
     if (view === 'gallery') {
-      if (h.still >= 0) location.href = items[stills[h.still]!.work]!.href;
-    } else if (Math.abs(h.d) < 0.5) location.href = items[h.item]!.href;
+      if (h.still >= 0) openHref(items[stills[h.still]!.work]!.href, e);
+    } else if (Math.abs(h.d) < 0.5) openHref(items[h.item]!.href, e);
     else nudge(h.d);
   };
+
+  // Middle-click opens the card's project in a new tab.
+  stage.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const h = hit(e);
+    if (!h) return;
+    e.preventDefault();
+    if (view === 'gallery') {
+      if (h.still >= 0) openHref(items[stills[h.still]!.work]!.href, e);
+    } else {
+      openHref(items[h.item]!.href, e);
+    }
+  });
+
+  // Clicking the bottom-left caption opens the active work (or centred gallery still's work).
+  caption.addEventListener('click', (e) => {
+    if (view === 'gallery') {
+      const st = stills[gShown];
+      if (st) openHref(items[st.work]!.href, e);
+    } else if (activeIndex >= 0) {
+      openHref(items[activeIndex]!.href, e);
+    }
+  });
 
   // Cross-document view transition: the caption title morphs into the project's
   // heading, which carries the same view-transition-name.
@@ -946,9 +990,19 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     }
   });
 
-  // Arrow keys anywhere on Home (except in form fields and the reel dialog).
+  // Arrow keys & Enter anywhere on Home (except in form fields, controls and the reel dialog).
   addEventListener('keydown', (e) => {
     if (e.target instanceof Element && e.target.closest('input, textarea, select, dialog[open]')) return;
+    if (e.key === 'Enter') {
+      if (e.target instanceof Element && e.target.closest('a, button, [tabindex]:not([tabindex="-1"])')) return;
+      if (view === 'gallery') {
+        const st = stills[gShown];
+        if (st) openHref(items[st.work]!.href);
+      } else if (activeIndex >= 0) {
+        openHref(items[activeIndex]!.href);
+      }
+      return;
+    }
     if (view === 'gallery') {
       // One cell each way.
       const k = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
@@ -1161,7 +1215,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
         }
         continue;
       }
-      if (view === 'focus') drawn.push({ x, y, w, h, d: p.d, item: p.item, still: -1 });
+      if (view === 'focus') drawn.push({ x, y, w, h, d: p.d, slot: s, item: p.item, still: -1 });
       card.mesh.position.set(x, y, 0);
       card.mesh.renderOrder = 0;
       card.mesh.scale.set(w, h, 1);
@@ -1178,8 +1232,10 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
       card.videoMix = mix(card.videoMix, isVideo ? 1 : 0, 1 - Math.pow(0.88, dt));
 
       // Name tag: top of the slice, centred on it; fades out as the slice opens.
-      const o = 0.5 * clamp(1 - card.active * 2.5, 0, 1) * fA;
+      const isHoveredSlice = hoveredSlot === s;
+      const o = (isHoveredSlice ? 0.95 : 0.5) * clamp(1 - card.active * 2.5, 0, 1) * fA;
       const tq = Math.round(o * 20) / 20;
+      tag.el.classList.toggle('is-hover', isHoveredSlice);
       if (tq !== tag.shown) {
         tag.el.style.opacity = String(tq);
         tag.shown = tq;
@@ -1236,7 +1292,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
           card.cell = g.k > 1.2 ? 4 : 3;
           card.active = 1;
           card.videoMix = 0;
-          if (view === 'gallery') drawn.push({ x, y, w, h, d: 99, item: -1, still: si });
+          if (view === 'gallery') drawn.push({ x, y, w, h, d: 99, slot: -1, item: -1, still: si });
         }
       }
       if (asked) busy = true;
@@ -1300,6 +1356,14 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     } else {
       video.pause();
     }
+  });
+
+  // Fall back to the CSS scroll-snap strip if the GPU context is lost.
+  gl.canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    running = false;
+    video.pause();
+    root.classList.remove('is-gl', 'gl-soon');
   });
 
   new ResizeObserver(resize).observe(stage);

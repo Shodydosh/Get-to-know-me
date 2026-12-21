@@ -44,7 +44,13 @@ const isShowcase = enPath.startsWith('/showcase');
           <span class="dot" aria-hidden="true" />
           {t(lang, SITE.available ? 'hud.available' : 'hud.unavailable')}
         </span>
-        {SITE.instagram && <a href={instagramUrl(SITE.instagram)}>Instagram</a>}
+        {
+          SITE.instagram && (
+            <a href={instagramUrl(SITE.instagram)} rel="me noopener" target="_blank">
+              Instagram
+            </a>
+          )
+        }
         {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
       </div>
     )

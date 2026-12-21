@@ -311,6 +311,10 @@ button {
 .sc-letters {
   display: inline-block;
 }
+.sc-word {
+  display: inline-block;
+  white-space: nowrap;
+}
 .sc-ch {
   display: inline-block;
   white-space: pre;

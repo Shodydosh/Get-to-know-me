@@ -119,6 +119,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
           <div class="grain" />
         </div>
 
+        <p class="sr-only" aria-live="polite" aria-atomic="true" data-slider-live></p>
+
         <div class="caption" aria-hidden="true" data-caption>
           <span class="caption-title" data-caption-title>
             {items[0]!.title}
@@ -305,6 +307,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
     color: var(--muted);
     opacity: 0;
     will-change: transform, opacity;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .stage :global(.slice-tag.is-hover) {
+    color: var(--text);
   }
   .slider:global(.is-gl) .stage {
     display: block;
@@ -337,10 +343,30 @@ const pad = (n: number) => String(n).padStart(2, '0');
     left: var(--edge);
     gap: 4px;
     max-width: min(60vw, 720px);
+    cursor: pointer;
   }
   .caption-title,
   .caption-meta {
     will-change: opacity, transform;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .slider[data-view='gallery'] .caption-title,
+  .slider[data-view='gallery'] .caption-meta {
+    pointer-events: none;
+  }
+  .slider[data-view='gallery'] .caption-stills {
+    pointer-events: auto;
+  }
+  @media (hover: hover) {
+    .caption:hover .mark {
+      background: var(--accent);
+    }
+    .caption:hover .caption-meta .muted {
+      color: var(--text);
+    }
+    .slider[data-view='gallery'] .caption-stills:hover .muted {
+      color: var(--text);
+    }
   }
   /* Gallery label: sits where the meta line is; slider.ts crossfades it with the title. */
   .caption-stills {
@@ -422,8 +448,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
   @media (max-width: 639px) {
     .caption {
-      bottom: calc(var(--edge) + 4.5rem);
-      max-width: calc(100vw - 2 * var(--edge));
+      bottom: calc(var(--edge) + 4.75rem);
+      max-width: calc(100vw - 2 * var(--edge) - 116px);
+    }
+    .caption-title {
+      font-size: clamp(1.375rem, 6.2vw, 1.75rem);
     }
     .controls {
       bottom: calc(var(--edge) + 2.25rem);

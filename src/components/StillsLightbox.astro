@@ -1,0 +1,271 @@
+---
+import { t, type Lang } from '../i18n/t';
+
+interface Props {
+  lang: Lang;
+  title: string;
+}
+const { lang, title } = Astro.props;
+---
+
+<dialog class="lb" aria-label={`${t(lang, 'lightbox.label')} — ${title}`} data-lightbox>
+  <header class="lb-bar mono">
+    <span class="lb-title">{title}</span>
+    <span class="lb-count" data-lb-count>01 / 01</span>
+    <button class="lb-close" type="button" data-lb-close>
+      {t(lang, 'lightbox.close')} <span class="muted" aria-hidden="true">[ESC]</span>
+    </button>
+  </header>
+
+  <div class="lb-stage" data-lb-stage>
+    <figure class="lb-frame">
+      <span class="lb-tick tl" aria-hidden="true"></span>
+      <span class="lb-tick tr" aria-hidden="true"></span>
+      <span class="lb-tick bl" aria-hidden="true"></span>
+      <span class="lb-tick br" aria-hidden="true"></span>
+      <img class="lb-img" alt="" decoding="async" data-lb-img />
+    </figure>
+  </div>
+
+  <footer class="lb-foot mono" data-lb-nav>
+    <button class="lb-btn" type="button" data-lb-prev>← {t(lang, 'lightbox.prev')}</button>
+    <button class="lb-btn" type="button" data-lb-next>{t(lang, 'lightbox.next')} →</button>
+  </footer>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('[data-lightbox]');
+  const triggers = [...document.querySelectorAll<HTMLButtonElement>('[data-still-trigger]')];
+
+  if (dialog && triggers.length > 0) {
+    const img = dialog.querySelector<HTMLImageElement>('[data-lb-img]')!;
+    const count = dialog.querySelector<HTMLElement>('[data-lb-count]')!;
+    const nav = dialog.querySelector<HTMLElement>('[data-lb-nav]')!;
+    const stage = dialog.querySelector<HTMLElement>('[data-lb-stage]')!;
+    const prevBtn = dialog.querySelector<HTMLButtonElement>('[data-lb-prev]')!;
+    const nextBtn = dialog.querySelector<HTMLButtonElement>('[data-lb-next]')!;
+    const closeBtn = dialog.querySelector<HTMLButtonElement>('[data-lb-close]')!;
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const total = triggers.length;
+    if (total <= 1) nav.hidden = true;
+
+    let index = 0;
+    let opener: HTMLElement | null = null;
+
+    const show = (next: number) => {
+      index = ((next % total) + total) % total;
+      const btn = triggers[index]!;
+      const src = btn.dataset.stillSrc!;
+      const alt = btn.dataset.stillAlt ?? '';
+      const w = Number(btn.dataset.stillW || 0);
+      const h = Number(btn.dataset.stillH || 0);
+      if (w && h) {
+        img.width = w;
+        img.height = h;
+      }
+      img.classList.add('is-loading');
+      img.alt = alt;
+      img.src = src;
+      if (img.complete) img.classList.remove('is-loading');
+      count.textContent = `${pad(index + 1)} / ${pad(total)}`;
+
+      // Warm the neighbouring high-res stills once the current one is requested.
+      if (total > 1) {
+        const nextSrc = triggers[(index + 1) % total]?.dataset.stillSrc;
+        if (nextSrc) {
+          const preload = new Image();
+          preload.decoding = 'async';
+          preload.src = nextSrc;
+        }
+      }
+    };
+
+    img.addEventListener('load', () => img.classList.remove('is-loading'));
+    img.addEventListener('error', () => img.classList.remove('is-loading'));
+
+    triggers.forEach((btn, i) => {
+      btn.addEventListener('click', () => {
+        opener = btn;
+        show(i);
+        if (!dialog.open) dialog.showModal();
+        closeBtn.focus();
+      });
+    });
+
+    const close = () => {
+      if (dialog.open) dialog.close();
+    };
+
+    prevBtn.addEventListener('click', () => show(index - 1));
+    nextBtn.addEventListener('click', () => show(index + 1));
+    closeBtn.addEventListener('click', close);
+
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog || event.target === stage) close();
+    });
+
+    dialog.addEventListener('keydown', (event) => {
+      if (total <= 1) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        show(index - 1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        show(index + 1);
+      }
+    });
+
+    // Touch swipe left/right inside the lightbox.
+    let touchX: number | null = null;
+    stage.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 1) touchX = e.touches[0]!.clientX;
+      },
+      { passive: true },
+    );
+    stage.addEventListener(
+      'touchend',
+      (e) => {
+        if (touchX === null || total <= 1) return;
+        const dx = (e.changedTouches[0]?.clientX ?? touchX) - touchX;
+        touchX = null;
+        if (Math.abs(dx) > 48) show(index + (dx < 0 ? 1 : -1));
+      },
+      { passive: true },
+    );
+
+    dialog.addEventListener('close', () => {
+      opener?.focus();
+    });
+  }
+</script>
+
+<style>
+  .lb {
+    width: 100vw;
+    height: 100svh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: var(--edge);
+    border: 0;
+    background: rgb(12 12 12 / 0.96);
+    color: var(--text);
+    grid-template-rows: auto 1fr auto;
+    gap: var(--s-4);
+  }
+  .lb[open] {
+    display: grid;
+  }
+  .lb::backdrop {
+    background: transparent;
+  }
+  .lb-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: var(--s-4);
+  }
+  .lb-title {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-count {
+    font-variant-numeric: tabular-nums;
+    justify-self: center;
+  }
+  .lb-close {
+    justify-self: end;
+    min-height: 28px;
+    padding: var(--s-1) var(--s-2);
+    color: var(--muted);
+    text-transform: inherit;
+    letter-spacing: inherit;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .lb-stage {
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .lb-frame {
+    position: relative;
+    max-width: 100%;
+    max-height: 100%;
+    display: grid;
+    place-items: center;
+    background: var(--raised);
+  }
+  .lb-img {
+    display: block;
+    max-width: calc(100vw - 2 * var(--edge) - 16px);
+    max-height: calc(100svh - 2 * var(--edge) - 96px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    transition: opacity var(--t-mid) var(--ease);
+  }
+  .lb-img.is-loading {
+    opacity: 0.45;
+  }
+  .lb-tick {
+    position: absolute;
+    z-index: 1;
+    width: 11px;
+    height: 11px;
+    translate: -50% -50%;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--text), var(--text)) center / 100% 1px no-repeat,
+      linear-gradient(var(--text), var(--text)) center / 1px 100% no-repeat;
+    opacity: 0.55;
+  }
+  .lb-tick.tl { left: 0; top: 0; }
+  .lb-tick.tr { left: 100%; top: 0; }
+  .lb-tick.bl { left: 0; top: 100%; }
+  .lb-tick.br { left: 100%; top: 100%; }
+
+  .lb-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s-4);
+  }
+  .lb-foot[hidden] {
+    display: none;
+  }
+  .lb-btn {
+    min-height: 32px;
+    padding: var(--s-1) var(--s-2);
+    color: var(--muted);
+    text-transform: inherit;
+    letter-spacing: inherit;
+    transition: color var(--t-fast) var(--ease);
+  }
+  @media (hover: hover) {
+    .lb-close:hover,
+    .lb-btn:hover {
+      color: var(--text);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .lb[open] {
+      animation: lb-in var(--t-mid) var(--ease);
+    }
+  }
+  @keyframes lb-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (max-width: 639px) {
+    .lb-close .muted {
+      display: none;
+    }
+  }
+</style>

@@ -6,6 +6,7 @@ import WorkClip from '../components/WorkClip.astro';
 import BeforeAfter from '../components/BeforeAfter.astro';
 import LiteYouTube from '../components/LiteYouTube.astro';
 import Credits from '../components/Credits.astro';
+import StillsLightbox from '../components/StillsLightbox.astro';
 import { localePath, t, type Lang } from '../i18n/t';
 import { handleUrl, type Work } from '../lib/works';
 import { workTransitionName } from '../lib/slider';
@@ -31,6 +32,9 @@ const heroSet = (
   )
 ).join(', ');
 const HERO_SIZES = '(min-width: 1440px) 1376px, 100vw'; // the container's inner width
+const fullStills = await Promise.all(
+  work.stills.map((img) => getImage({ src: img, width: Math.min(2400, img.width), format: 'webp', quality: 86 })),
+);
 const og = await getImage({ src: d.cover, width: 1200, height: 630, fit: 'cover', format: 'jpg', quality: 80 });
 const path = `/works/${work.slug}/`;
 // Section indexes [01] [02] … count only the sections this work actually has.
@@ -97,6 +101,7 @@ const jsonLd = {
             webm={work.clip.webm}
             poster={d.cover}
             label={t(lang, 'work.clipLabel', { title: work.title })}
+            pausedLabel={t(lang, 'work.clipPaused')}
             eager
           />
         ) : (
@@ -126,7 +131,13 @@ const jsonLd = {
             <div>
               <dt class="mono muted">{m.k}</dt>
               <dd>
-                {handleUrl(m.v) ? <a href={handleUrl(m.v)!}>{m.v}</a> : m.v}
+                {handleUrl(m.v) ? (
+                  <a href={handleUrl(m.v)!} target="_blank" rel="noopener">
+                    {m.v} <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  m.v
+                )}
               </dd>
             </div>
           ))
@@ -145,18 +156,35 @@ const jsonLd = {
             {t(lang, 'work.stills')}
           </h2>
           <div class="stills">
-            {work.stills.map((img, i) => (
-              <span class="still reveal" style={`aspect-ratio: ${img.width} / ${img.height}`}>
-                <Image
-                  src={img}
-                  alt={`${work.title} — ${t(lang, 'work.stills')} ${i + 1}`}
-                  widths={[640, 1024, 1600, 2400]}
-                  sizes={i % 3 === 0 ? HERO_SIZES : '(min-width: 1440px) 680px, (min-width: 900px) 50vw, 100vw'}
-                  loading="lazy"
-                />
-              </span>
-            ))}
+            {work.stills.map((img, i) => {
+              const stillAlt = `${work.title} — ${t(lang, 'work.stills')} ${i + 1}`;
+              return (
+                <button
+                  type="button"
+                  class="still reveal"
+                  style={`aspect-ratio: ${img.width} / ${img.height}`}
+                  aria-label={t(lang, 'work.openStill', { index: i + 1, total: work.stills.length })}
+                  data-still-trigger
+                  data-still-src={fullStills[i]!.src}
+                  data-still-alt={stillAlt}
+                  data-still-w={img.width}
+                  data-still-h={img.height}
+                >
+                  <Image
+                    src={img}
+                    alt={stillAlt}
+                    widths={[640, 1024, 1600, 2400]}
+                    sizes={i % 3 === 0 ? HERO_SIZES : '(min-width: 1440px) 680px, (min-width: 900px) 50vw, 100vw'}
+                    loading="lazy"
+                  />
+                  <span class="still-cue mono" aria-hidden="true">
+                    [{String(i + 1).padStart(2, '0')}] +
+                  </span>
+                </button>
+              );
+            })}
           </div>
+          <StillsLightbox lang={lang} title={work.title} />
         </section>
       )
     }
@@ -301,13 +329,50 @@ const jsonLd = {
     }
   }
   .still {
+    position: relative;
     display: block;
+    width: 100%;
+    padding: 0;
+    overflow: hidden;
     background: var(--raised);
+    cursor: zoom-in;
   }
   .still :global(img) {
     display: block;
     width: 100%;
     height: auto;
+    transition: transform var(--t-slow) var(--ease);
+  }
+  .still-cue {
+    position: absolute;
+    right: var(--s-3);
+    bottom: var(--s-3);
+    padding: 2px var(--s-2);
+    background: rgb(12 12 12 / 0.78);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    opacity: 0;
+    transform: translateY(4px);
+    pointer-events: none;
+    transition:
+      opacity var(--t-fast) var(--ease),
+      transform var(--t-fast) var(--ease),
+      border-color var(--t-fast) var(--ease);
+  }
+  .still:focus-visible .still-cue {
+    opacity: 1;
+    transform: none;
+    border-color: var(--accent);
+  }
+  @media (hover: hover) {
+    .still:hover :global(img) {
+      transform: scale(1.015);
+    }
+    .still:hover .still-cue {
+      opacity: 1;
+      transform: none;
+      border-color: var(--accent);
+    }
   }
   .work:global(.hero-first) :global(:is(.still img, .breakdown-video img, .pager-cover, .yt-poster img)) {
     display: none;

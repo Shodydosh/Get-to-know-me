@@ -203,7 +203,7 @@ const name = SITE.name.toUpperCase();
     --cols: 12;
   }
   .mono {
-    font-weight: 600;
+    font-weight: 500;
   }
 
   /* [ OS   SH0D®   04 ]                          SH0D, HANOI © 2026 */
@@ -243,7 +243,7 @@ const name = SITE.name.toUpperCase();
     gap: var(--s-5);
     margin: 0;
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.4;
     text-transform: uppercase;
   }
@@ -353,7 +353,6 @@ const name = SITE.name.toUpperCase();
   }
   .index .note {
     grid-column: var(--c) / span 5;
-    margin-top: var(--s-7);
     display: grid;
     grid-template-columns: 1.6em 1fr;
     margin-top: var(--s-5);
@@ -415,6 +414,12 @@ const name = SITE.name.toUpperCase();
     height: 100%;
     object-fit: cover;
   }
+  .tile-media :global(img) {
+    transition: transform var(--t-slow) var(--ease);
+  }
+  .tile a:global(.is-on) .tile-media :global(img) {
+    transform: scale(1.02);
+  }
   .tile-media video {
     opacity: 0;
     transition: opacity var(--t-mid) var(--ease);
@@ -430,6 +435,10 @@ const name = SITE.name.toUpperCase();
   }
   .tile-cap .muted {
     text-align: right;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .tile a:global(.is-on) .tile-cap .muted {
+    color: var(--text);
   }
 
   /* Phones: one column of everything, the scatter collapses to a plain indented list. */
