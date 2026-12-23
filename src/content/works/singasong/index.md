@@ -34,4 +34,4 @@ credits:
   - { role: "Online Artist", name: "@duonghieuquang" }
   - { role: Colorist, name: "@capra.official.colour" }
 ---
-3D and VFX shots for V8 of SEVENTEEN's “SINGASONG” music video, directed by @_brthr_. Produced as part of the 3D team at @aaa.postproduction.
+3D and VFX shots for V8 of SEVENTEEN's “SINGASONG” music video, directed by @\_brthr\_. Produced as part of the 3D team at @aaa.postproduction.

@@ -707,7 +707,7 @@ export async function mountSlider(root: HTMLElement, items: SliderItem[], stills
     let best: [number, number] = [0, 0];
     let bd = Infinity;
     for (const col of [Math.floor(gPos[0]!), Math.ceil(gPos[0]!)]) {
-      const row = Math.round(gPos[1]! + (mod(col, 2) ? 0.5 : 0));
+      const row = Math.round(gPos[1]! - (mod(col, 2) ? 0.5 : 0));
       const d = cellDist(col, row);
       if (d < bd) {
         bd = d;
