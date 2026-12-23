@@ -95,7 +95,14 @@ const label = t(lang, 'yt.play', { title });
     background: rgb(12 12 12 / 0.7);
     transition:
       transform var(--t-mid) var(--ease),
-      border-color var(--t-fast) var(--ease);
+      border-color var(--t-fast) var(--ease),
+      color var(--t-fast) var(--ease);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .yt-poster:active .yt-play {
+      transform: scale(0.96);
+      transition-duration: 120ms;
+    }
   }
   @media (hover: hover) {
     .yt-poster:hover img {
@@ -103,7 +110,6 @@ const label = t(lang, 'yt.play', { title });
     }
     .yt-poster:hover .yt-play {
       border-color: var(--accent);
-      transform: scale(1.04);
     }
   }
 </style>

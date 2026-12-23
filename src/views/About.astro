@@ -115,7 +115,6 @@ const jsonLd = {
           <dt><span class="idx" aria-hidden="true">(A)</span>{t(lang, 'about.based')}</dt>
           <dd>{SITE.location[lang]}</dd>
         </dl>
-        <p class="frag muted" aria-hidden="true" style="--c: 6; --c2: 4; --d: 2">N 21°01′ / E 105°51′</p>
         <dl class="item right" style="--c: 10; --c2: 4; --d: 1">
           <dt><span class="idx" aria-hidden="true">(B)</span>{t(lang, 'about.languages')}</dt>
           <dd>{t(lang, 'about.languagesText')}</dd>
@@ -124,7 +123,6 @@ const jsonLd = {
           <dt><span class="idx" aria-hidden="true">(C)</span>{t(lang, 'about.pipeline')}</dt>
           <dd>{t(lang, 'about.pipelineText')}</dd>
         </dl>
-        <p class="frag muted" aria-hidden="true" style="--c: 10; --c2: 5; --d: 3">EXR / ACEScg / OCIO</p>
         <dl class="item" style="--c: 1; --c2: 1; --d: 1">
           <dt><span class="idx" aria-hidden="true">(D)</span>{t(lang, 'about.tools')}</dt>
           <dd>
@@ -176,9 +174,6 @@ const jsonLd = {
           )
         }
         {/* Accent only on the small square mark. */}
-        <p class="frag muted" aria-hidden="true" style="--c: 11; --c2: 5; --d: 4">
-          GMT+7 <span class="frag-mark">■</span> {year}
-        </p>
       </div>
     </section>
     </div>
@@ -488,7 +483,7 @@ const jsonLd = {
   }
 
   /* The info, as a system log (same language as Showcase): a log bar, a "> " prompt,
-     then lettered entries scattered across 12 columns with a few stray fragments. */
+     then lettered entries scattered across 12 columns. */
   .info {
     --cols: 12;
     padding-top: var(--s-8);
@@ -551,8 +546,7 @@ const jsonLd = {
     gap: var(--s-4) var(--s-3);
     line-height: 1.4;
   }
-  .item,
-  .frag {
+  .item {
     grid-column: var(--c) / span 3;
     margin: calc(var(--d, 0) * 1.4em) 0 0;
   }
@@ -584,14 +578,6 @@ const jsonLd = {
   .item dd {
     margin: 0;
   }
-  .frag {
-    grid-column: var(--c) / span 2;
-    font-weight: 400;
-    font-size: 0.7rem;
-    letter-spacing: 0.08em;
-    white-space: nowrap;
-  }
-  .frag-mark,
   .cursor {
     color: var(--accent);
   }
@@ -675,8 +661,7 @@ const jsonLd = {
       gap: var(--s-5);
     }
     .item,
-    .item.right,
-    .frag {
+    .item.right {
       justify-self: stretch;
       text-align: left;
       margin-left: calc((var(--c) - 1) * 4%);
@@ -689,9 +674,6 @@ const jsonLd = {
     .item.right .idx {
       left: 0;
       right: auto;
-    }
-    .frag {
-      white-space: normal;
     }
   }
 
@@ -736,15 +718,11 @@ const jsonLd = {
     .p-prompt {
       grid-column: 3 / -1;
     }
-    .item,
-    .frag {
+    .item {
       grid-column: var(--c2) / span 3;
     }
     .item.wide {
       grid-column: var(--c2) / span 4;
-    }
-    .frag {
-      grid-column: var(--c2) / span 2;
     }
   }
 </style>

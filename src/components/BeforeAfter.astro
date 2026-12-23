@@ -36,16 +36,22 @@ const sizes = '(min-width: 1440px) 1376px, calc(100vw - 2 * var(--edge))';
 </figure>
 
 <script>
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.querySelectorAll<HTMLElement>('.ba-stage').forEach((stage) => {
     const range = stage.querySelector<HTMLInputElement>('.ba-range');
     if (!range) return;
-    const sync = () => {
-      const v = Number(range.value);
+    let raf = 0;
+    const setPos = (v: number) => {
       stage.style.setProperty('--pos', `${v}%`);
       stage.classList.toggle('hide-l', v < 14);
       stage.classList.toggle('hide-r', v > 86);
     };
+    const sync = () => {
+      cancelAnimationFrame(raf);
+      setPos(Number(range.value));
+    };
     range.addEventListener('input', sync);
+    range.addEventListener('pointerdown', () => cancelAnimationFrame(raf));
     // Shift + Arrow jumps 10 % for faster keyboard scrubbing.
     range.addEventListener('keydown', (e) => {
       if (!e.shiftKey) return;
@@ -56,10 +62,25 @@ const sizes = '(min-width: 1440px) 1376px, calc(100vw - 2 * var(--edge))';
         sync();
       }
     });
-    // Double-click resets the split back to 50 %.
+    // Double-click glides the split smoothly back to 50 %.
     range.addEventListener('dblclick', () => {
-      range.value = '50';
-      sync();
+      cancelAnimationFrame(raf);
+      const from = Number(range.value);
+      if (reduce || Math.abs(from - 50) < 0.5) {
+        range.value = '50';
+        setPos(50);
+        return;
+      }
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const p = Math.min(1, (now - t0) / 260);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const v = from + (50 - from) * eased;
+        range.value = String(Math.round(v));
+        setPos(v);
+        if (p < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
     });
   });
 </script>
@@ -97,6 +118,10 @@ const sizes = '(min-width: 1440px) 1376px, calc(100vw - 2 * var(--edge))';
     background: var(--text);
     transform: translateX(-0.5px);
     pointer-events: none;
+    transition: background var(--t-fast) var(--ease);
+  }
+  .ba-stage:has(.ba-range:is(:focus-visible, :active)) .ba-line {
+    background: var(--accent);
   }
   .ba-line::after {
     content: '‹ ›';
