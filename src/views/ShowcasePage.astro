@@ -1,6 +1,6 @@
 ---
 /**
- * Showcase: a large title, every project as a lettered entry (A), (B)…, then the covers, all the
+ * Showcase: a large title, every project as a numbered entry 01, 02…, then the covers, all the
  * same size. List and covers share one hairline grid.
  * Hovering an index entry lights its tile and plays the clip there; tiles play on hover too.
  */
@@ -15,7 +15,7 @@ interface Props {
 }
 const { lang } = Astro.props;
 const works = await getWorks(lang);
-const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
+const num = (i: number) => String(i + 1).padStart(2, '0');
 ---
 
 <Base lang={lang} path="/showcase/" title={t(lang, 'meta.showcase')} description={t(lang, 'meta.showcaseDescription')} vietnamese={{ sans: hasVietnamese(...works.map((w) => w.title)), mono: hasVietnamese(...works.map((w) => w.title)) }}>
@@ -30,7 +30,7 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
         works.map((w, i) => (
           <li>
             <a href={localePath(lang, `/works/${w.slug}/`)} data-sc-entry={i}>
-              <span class="idx">({letter(i)})</span>
+              <span class="idx">{num(i)}</span>
               <span class="entry">
                 <span class="entry-title" data-scramble>{w.title}</span>
                 <span class="entry-meta">
@@ -48,6 +48,10 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
         works.map((w, i) => (
           <a class="tile" href={localePath(lang, `/works/${w.slug}/`)} tabindex="-1" aria-hidden="true" data-sc-tile={i}>
             <div class="tile-media">
+              <span class="tick tl" aria-hidden="true"></span>
+              <span class="tick tr" aria-hidden="true"></span>
+              <span class="tick bl" aria-hidden="true"></span>
+              <span class="tick br" aria-hidden="true"></span>
               <Image
                 src={w.data.cover}
                 alt=""
@@ -61,7 +65,7 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
             <span class="tile-title">{w.title}</span>
             <span class="tile-meta mono">
               <span>{w.data.role.slice(0, 3).join(' / ')}</span>
-              <span>{w.data.year}</span>
+              <span class="tile-year">{w.data.year}</span>
             </span>
           </a>
         ))
@@ -168,9 +172,12 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
     border: solid var(--line);
     border-width: 0 1px 1px 0;
     padding: var(--s-4);
+    transition:
+      background var(--t-fast) var(--ease),
+      opacity var(--t-mid) var(--ease);
   }
 
-  /* (A) TITLE, category, year. */
+  /* 01 TITLE, category, year. */
   .index {
     list-style: none;
     margin: 0 0 var(--s-8);
@@ -180,7 +187,7 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
   }
   .index a {
     display: grid;
-    grid-template-columns: 3.2em 1fr;
+    grid-template-columns: 2.6em 1fr;
     align-items: baseline;
     text-decoration: none;
     color: var(--text);
@@ -188,6 +195,8 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
   }
   .idx {
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    transition: color var(--t-fast) var(--ease);
   }
   .entry {
     display: grid;
@@ -201,23 +210,46 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
     letter-spacing: 0.01em;
     line-height: 1.2;
     margin-bottom: 2px;
-    transition: color var(--t-fast) var(--ease);
+    transition:
+      color var(--t-fast) var(--ease),
+      transform var(--t-mid) var(--ease);
   }
   .entry-meta {
     font-weight: 400;
     color: var(--muted);
-  }
-  /* Hover: the entry brightens (its letter turns red). */
-  .idx {
     transition: color var(--t-fast) var(--ease);
+  }
+  /* Hover / focus: cell lifts subtly, number turns red, title nudges right, siblings dim. */
+  .index > li:has(a:focus-visible),
+  .index > li:has(a:global(.is-linked)) {
+    background: var(--raised);
   }
   .index a:focus-visible .idx,
   .index a:global(.is-linked) .idx {
     color: var(--accent);
   }
+  .index a:focus-visible .entry-title,
+  .index a:global(.is-linked) .entry-title {
+    transform: translateX(4px);
+  }
+  .index:has(a:focus-visible) > li:not(:has(a:focus-visible)) {
+    opacity: 0.45;
+  }
   @media (hover: hover) {
+    .index:hover > li:not(:hover) {
+      opacity: 0.45;
+    }
+    .index > li:hover {
+      background: var(--raised);
+    }
     .index a:hover .idx {
       color: var(--accent);
+    }
+    .index a:hover .entry-title {
+      transform: translateX(4px);
+    }
+    .index a:hover .entry-meta {
+      color: var(--text);
     }
   }
   .tiles {
@@ -237,6 +269,7 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
     letter-spacing: var(--tracking-display);
     line-height: 1.15;
     text-transform: uppercase;
+    transition: transform var(--t-mid) var(--ease);
   }
   .tile-meta {
     display: flex;
@@ -245,6 +278,10 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
     margin-top: var(--s-2);
     font-weight: 400;
     color: var(--muted);
+  }
+  .tile-year {
+    font-variant-numeric: tabular-nums;
+    transition: color var(--t-fast) var(--ease);
   }
   .tile-media {
     position: relative;
@@ -260,12 +297,66 @@ const letter = (i: number) => (i < 26 ? '' : String.fromCharCode(64 + Math.floor
     height: 100%;
     object-fit: cover;
   }
+  .tile-media :global(img) {
+    transition:
+      transform var(--t-slow) var(--ease),
+      filter var(--t-slow) var(--ease);
+  }
   .tile-media video {
     opacity: 0;
     transition: opacity var(--t-mid) var(--ease);
   }
   .tile:global(.is-playing) video {
     opacity: 1;
+  }
+  /* Corner + registration marks fade in cleanly on hover. */
+  .tick {
+    position: absolute;
+    z-index: 2;
+    width: 11px;
+    height: 11px;
+    pointer-events: none;
+    opacity: 0;
+    background:
+      linear-gradient(var(--text), var(--text)) center / 100% 1px no-repeat,
+      linear-gradient(var(--text), var(--text)) center / 1px 100% no-repeat;
+    transition:
+      opacity var(--t-fast) var(--ease),
+      transform var(--t-mid) var(--ease);
+  }
+  .tick.tl { left: 10px; top: 10px; transform: translate(-4px, -4px); }
+  .tick.tr { right: 10px; top: 10px; transform: translate(4px, -4px); }
+  .tick.bl { left: 10px; bottom: 10px; transform: translate(-4px, 4px); }
+  .tick.br { right: 10px; bottom: 10px; transform: translate(4px, 4px); }
+  @media (hover: hover) {
+    .tiles:hover .tile:not(:hover) {
+      opacity: 0.55;
+    }
+    .tile:is(:hover, :global(.is-on)) {
+      background: var(--raised);
+    }
+    .tile:is(:hover, :global(.is-on)) .tile-media :global(img) {
+      transform: scale(1.03);
+      filter: brightness(1.04);
+    }
+    .tile:is(:hover, :global(.is-on)) .tick {
+      opacity: 0.78;
+      transform: translate(0, 0);
+    }
+    .tile:is(:hover, :global(.is-on)) .tile-title {
+      transform: translateX(4px);
+    }
+    .tile:is(:hover, :global(.is-on)) .tile-year {
+      color: var(--accent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .entry-title,
+    .tile-title,
+    .tile-media :global(img),
+    .tick {
+      transform: none !important;
+    }
   }
   @media (min-width: 720px) {
     .tiles {
