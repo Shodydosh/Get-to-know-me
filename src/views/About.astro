@@ -1,0 +1,728 @@
+---
+/**
+ * About, as a poster (ref: Swiss concert poster): a heavy title row (handle left, name right),
+ * one wide image band (the portrait as a calm ASCII field; the photo resolves on hover / scroll), then
+ * the info as a system log like Showcase (log bar, "> " prompt, scattered lettered entries).
+ */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { Image, getImage } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import { t, type Lang } from '../i18n/t';
+import { SITE, instagramUrl, profiles } from '../site';
+import portrait from '../assets/portrait.jpg';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const hasCv = existsSync(join(process.cwd(), 'public', 'cv.pdf'));
+const tools = ['Blender', 'After Effects', 'ACEScg / OCIO', 'EXR'];
+const links = profiles();
+const site = Astro.site ?? new URL(Astro.url.origin);
+const hasContact = Boolean(SITE.email) || links.length > 0 || hasCv;
+const entries = (hasContact ? 5 : 4) + (SITE.affiliations.length > 0 ? 1 : 0);
+const name = SITE.name.toUpperCase();
+const year = new Date().getFullYear();
+const pad = (i: number) => String(i).padStart(2, '0');
+/** Vertical focus of the band crop (hands, eyes, hairline), shared by the ASCII field and the photo. */
+const BAND_Y = 0.67;
+const bandY = `${BAND_Y * 100}%`;
+// A small copy for the ASCII field to sample (~90 cells across): no need for the full photo.
+const sample = await getImage({ src: portrait, width: 480, format: 'webp', quality: 70 });
+const words = SITE.name.split(' ');
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  mainEntity: {
+    '@type': 'Person',
+    name: SITE.realName,
+    alternateName: SITE.name,
+    jobTitle: SITE.role.en,
+    address: { '@type': 'PostalAddress', addressLocality: 'Hanoi', addressCountry: 'VN' },
+    image: new URL(portrait.src, site).href,
+    sameAs: links.map((l) => l.url),
+  },
+};
+---
+
+<Base
+  lang={lang}
+  path="/about/"
+  title={t(lang, 'meta.about')}
+  description={t(lang, 'meta.aboutDescription')}
+  jsonLd={jsonLd}
+  vietnamese={{ mono: true }}
+>
+  <article class="poster container">
+    <header class="p-head">
+      {/* The live text keeps the box (no layout shift) and stays the accessible name; once the
+          ASCII wordmark is drawn on top, the text turns transparent. */}
+      <h1 class="p-title" data-ascii-title>
+        <span class="sr-only">{t(lang, 'about.title')}: </span>
+        <span class="p-name">{words.map((w, i) => <Fragment>{i > 0 && ' '}<span data-word>{w}</span></Fragment>)}</span>
+        <canvas class="p-ascii" aria-hidden="true"></canvas>
+      </h1>
+      <p class="p-id mono muted">{SITE.realName}</p>
+    </header>
+
+    <div class="body">
+    <figure class="band" data-band data-sample={sample.src} data-y={BAND_Y}>
+      {/* Thin "+" registration marks on the four corners. */}
+      <span class="tick tl" aria-hidden="true"></span>
+      <span class="tick tr" aria-hidden="true"></span>
+      <span class="tick bl" aria-hidden="true"></span>
+      <span class="tick br" aria-hidden="true"></span>
+      <div class="frame">
+      <canvas class="ascii" aria-hidden="true"></canvas>
+      <Image
+        src={portrait}
+        alt={t(lang, 'about.portraitAlt')}
+        widths={[960, 1440, 1800]}
+        sizes="(min-width: 1024px) 42vw, 100vw"
+        loading="lazy"
+        format="webp"
+        quality={78}
+        style={`object-position: 50% ${bandY}`}
+      />
+      </div>
+    </figure>
+
+    <section class="info mono" aria-labelledby="info-h">
+      <header class="log">
+        <p class="log-line">
+          <span>[ OS</span><span>{name}®</span><span>{pad(entries)} ]</span>
+        </p>
+        <p class="log-mid muted" aria-hidden="true">PROFILE.LOG // v2.6</p>
+        <p class="log-right">{name}, {t(lang, 'showcase.based')} © {year}</p>
+      </header>
+
+      <div class="lead">
+        <h2 class="lead-id" id="info-h">
+          <span aria-hidden="true">001</span>
+          <span>{t(lang, 'about.info')}</span>
+        </h2>
+        <p class="p-prompt">
+          <span aria-hidden="true">&gt;</span>
+          <span>{t(lang, 'about.bio')}</span>
+        </p>
+      </div>
+
+      {/* Entries scattered on 12 columns (--c start column, --d drop in lines), like Showcase. */}
+      <div class="index">
+        <dl class="item" style="--c: 2; --c2: 1; --d: 0">
+          <dt><span class="idx" aria-hidden="true">(A)</span>{t(lang, 'about.based')}</dt>
+          <dd>{SITE.location[lang]}</dd>
+        </dl>
+        <dl class="item right" style="--c: 10; --c2: 4; --d: 1">
+          <dt><span class="idx" aria-hidden="true">(B)</span>{t(lang, 'about.languages')}</dt>
+          <dd>{t(lang, 'about.languagesText')}</dd>
+        </dl>
+        <dl class="item wide" style="--c: 4; --c2: 2; --d: 1">
+          <dt><span class="idx" aria-hidden="true">(C)</span>{t(lang, 'about.pipeline')}</dt>
+          <dd>{t(lang, 'about.pipelineText')}</dd>
+        </dl>
+        <dl class="item" style="--c: 1; --c2: 1; --d: 1">
+          <dt><span class="idx" aria-hidden="true">(D)</span>{t(lang, 'about.tools')}</dt>
+          <dd>
+            <ul role="list" class="tools">
+              {tools.map((tool) => <li>{tool}</li>)}
+            </ul>
+          </dd>
+        </dl>
+        {
+          SITE.affiliations.length > 0 && (
+            <dl class="item" style="--c: 6; --c2: 4; --d: 2">
+              <dt><span class="idx" aria-hidden="true">(E)</span>{t(lang, 'about.affiliations')}</dt>
+              <dd class="links">
+                {SITE.affiliations.map((a) => (
+                  <a href={instagramUrl(a.handle)} rel="noopener" target="_blank">
+                    {a.label} <span aria-hidden="true">↗</span>
+                    <span class="cursor" aria-hidden="true">_</span>
+                  </a>
+                ))}
+              </dd>
+            </dl>
+          )
+        }
+        {
+          hasContact && (
+            <dl class="item" style="--c: 2; --c2: 1; --d: 1">
+              <dt><span class="idx" aria-hidden="true">({SITE.affiliations.length > 0 ? 'F' : 'E'})</span>{t(lang, 'about.contact')}</dt>
+              <dd class="links">
+                {SITE.email && (
+                  <a href={`mailto:${SITE.email}`}>
+                    {SITE.email}
+                    <span class="cursor" aria-hidden="true">_</span>
+                  </a>
+                )}
+                {links.map((l) => (
+                  <a href={l.url} rel="me noopener" target="_blank">
+                    {l.label} <span aria-hidden="true">↗</span>
+                    <span class="cursor" aria-hidden="true">_</span>
+                  </a>
+                ))}
+                {hasCv && (
+                  <a href="/cv.pdf" download>
+                    {t(lang, 'about.cv')}
+                    <span class="cursor" aria-hidden="true">_</span>
+                  </a>
+                )}
+              </dd>
+            </dl>
+          )
+        }
+        {/* Accent only on the small square mark. */}
+      </div>
+    </section>
+    </div>
+  </article>
+</Base>
+
+<script>
+  import { mountAscii, elementTextSource, imageSource } from '../scripts/ascii';
+
+  // (A) The title as an ASCII wordmark: dense glyphs in the letters, lighter ones on the edges.
+  const title = document.querySelector<HTMLElement>('[data-ascii-title]');
+  const tCanvas = title?.querySelector<HTMLCanvasElement>('.p-ascii');
+  if (title && tCanvas) {
+    const field = mountAscii(tCanvas, {
+      source: elementTextSource(title),
+      // ~22 cells per em (3 px minimum on phones): strokes stay 3+ cells wide, so SHOD NGUYEN reads.
+      cell: () => Math.max(3, Math.min(7, parseFloat(getComputedStyle(title).fontSize) / 22)),
+      ramp: ' .:-=+*#', // no '@' / '%': the dense end stays a quiet grid of '#'
+      floor: 0.12,
+      hi: 0.5,
+      accent: 0.015, // a very few red glyphs on letter edges
+      shimmer: 0.04, // a touch under the default 4.5 %: the name must always read
+      radius: 70,
+      push: 6,
+      intro: 600,
+    });
+    field.ready.then(() => title.classList.add('is-ascii'));
+  }
+
+  // (D) The portrait as ASCII; same crop and zoom as the photo layer.
+  const band = document.querySelector<HTMLElement>('[data-band]');
+  const bCanvas = band?.querySelector<HTMLCanvasElement>('.ascii');
+  if (band && bCanvas && band.dataset.sample) {
+    const field = mountAscii(bCanvas, {
+      source: imageSource(band.dataset.sample, {
+        position: [0.5, Number(band.dataset.y ?? 0.67)],
+        zoom: () => Number(getComputedStyle(band).getPropertyValue('--zoom')) || 1,
+        origin: () => [0.5, 0.72],
+      }),
+      // Fine grain (sh0d: "hạt bé hơn"): ~4.5 px cells on desktop, 4 px on phones; smaller
+      // glyphs stop reading as characters and turn into a grey blur.
+      cell: (w) => Math.max(4, Math.min(4.5, w / 120)),
+      ramp: ' .:-=+*#',
+      sharpen: 1.2, // local contrast: fingers, eyes and the hairline read inside the bright skin
+      gamma: 1.4, // darken mids so the fingers read on the bright hands and face
+      floor: 0.08, // dark sleeves stay empty
+      hi: 0.78, // only the highlights (brow, knuckles) in #f8f8f8; the rest #888
+      accent: 0.03,
+      radius: 0, // no stir here: on the portrait the spotlight is the only interaction
+      intro: 700,
+    });
+    field.ready.then(() => band.classList.add('is-ascii'));
+
+    // Spotlight: on hover the photo shows through a round window around the pointer, and the
+    // ASCII gets the matching hole, so inside you see only the photo. Both masks are one fixed
+    // gradient moved with mask-position / mask-size (no gradient rebuilt per frame). The photo's
+    // mask lives in its own zoomed space, so the pointer is mapped through its scale and origin.
+    const img = band.querySelector<HTMLImageElement>('img');
+    const SPOT = 120; // radius, css px on screen
+    const OPEN = 200; // ms to grow from 0 (and to close)
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The window moves square by square, not glued to the cursor (sh0d): the target snaps to a
+    // STEP grid and each hop eases in quickly.
+    const STEP = 40; // css px
+    const FOLLOW = reduce ? 1 : 0.5;
+    const snap = (v: number) => Math.round(v / STEP) * STEP;
+    const spot = { x: 0, y: 0, tx: 0, ty: 0, r: 0, from: 0, to: 0, t0: 0 };
+    let raf = 0;
+    let z = 1, ox = 0, oy = 0; // read once per hover, not per frame
+    const apply = () => {
+      const d = 2 * spot.r;
+      bCanvas.style.setProperty('--cs', `${d}px`);
+      bCanvas.style.setProperty('--cx', `${spot.x - spot.r}px`);
+      bCanvas.style.setProperty('--cy', `${spot.y - spot.r}px`);
+      if (!img) return;
+      const lx = ox + (spot.x - ox) / z, ly = oy + (spot.y - oy) / z, lr = spot.r / z;
+      img.style.setProperty('--ps', `${2 * lr}px`);
+      img.style.setProperty('--px', `${lx - lr}px`);
+      img.style.setProperty('--py', `${ly - lr}px`);
+    };
+    const tick = (now: number) => {
+      raf = 0;
+      spot.x += (spot.tx - spot.x) * FOLLOW;
+      spot.y += (spot.ty - spot.y) * FOLLOW;
+      const k = reduce ? 1 : Math.min(1, (now - spot.t0) / OPEN);
+      spot.r = spot.from + (spot.to - spot.from) * (1 - (1 - k) * (1 - k)); // ease-out
+      apply();
+      if (k < 1 || Math.abs(spot.tx - spot.x) + Math.abs(spot.ty - spot.y) > 0.3) raf = requestAnimationFrame(tick);
+    };
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const size = (to: number) => {
+      spot.from = spot.r;
+      spot.to = to;
+      spot.t0 = performance.now();
+      kick();
+    };
+    const local = (e: PointerEvent) => {
+      const b = band.getBoundingClientRect();
+      spot.tx = snap(e.clientX - b.left);
+      spot.ty = snap(e.clientY - b.top);
+    };
+    band.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      z = Number(getComputedStyle(band).getPropertyValue('--zoom')) || 1;
+      ox = 0.5 * band.clientWidth;
+      oy = 0.72 * band.clientHeight;
+      local(e);
+      if (spot.r < 1) {
+        // Open where the pointer came in.
+        spot.x = spot.tx;
+        spot.y = spot.ty;
+      }
+      // is-spot stays on once set: a closed window (size 0) hides the photo and leaves the ASCII
+      // whole, and never dropping the class means no opacity transition can flash the photo.
+      band.classList.add('is-spot');
+      size(SPOT);
+    });
+    band.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      local(e);
+      kick();
+    });
+    band.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      size(0);
+    });
+    // Touch devices (including Safari/Firefox without view() timelines): tap toggles the photo.
+    band.addEventListener('click', (e) => {
+      if (matchMedia('(hover: hover)').matches && e.detail > 0) return;
+      band.classList.toggle('is-touch-photo');
+    });
+  }
+</script>
+
+<style>
+  .poster {
+    min-height: 100svh;
+    padding-top: calc(var(--edge) + 4.25rem);
+    padding-bottom: var(--s-7);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: var(--s-6);
+  }
+
+  /* SHOD NGUYEN (heavy, uppercase, filling the row)        NGUYEN MINH TUNG (small mono) */
+  .p-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--s-5);
+    align-items: end;
+    --p-size: clamp(2.5rem, 9.5vw, 10rem);
+  }
+  .p-id {
+    margin: 0;
+    padding-bottom: 0.4em;
+    white-space: nowrap;
+  }
+  .p-title {
+    margin: 0;
+    font-size: var(--p-size);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+    line-height: 0.86;
+  }
+  .p-title {
+    text-wrap: balance;
+    position: relative;
+  }
+  /* The ASCII wordmark sits on the live text, with a little bleed for the glyph overhang. */
+  .p-ascii {
+    position: absolute;
+    left: -0.06em;
+    top: -0.14em;
+    width: calc(100% + 0.12em);
+    height: calc(100% + 0.28em);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 500ms var(--ease);
+  }
+  .p-name {
+    transition: color 500ms var(--ease);
+  }
+  .p-title.is-ascii .p-name {
+    color: transparent;
+  }
+  .p-title.is-ascii .p-ascii {
+    opacity: 1;
+  }
+
+  /* The image band: the portrait as ASCII; the photo resolves when the pointer rests on it
+     (or mid-screen on touch). --zoom is shared with the ASCII field's sampling. */
+  .band {
+    --zoom: 1;
+    position: relative;
+    margin: 0;
+    align-self: center;
+    aspect-ratio: 2 / 1;
+    background: var(--bg);
+  }
+  /* Clips the zoomed layers; the corner marks sit outside it. */
+  .frame {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  /* "+" marks centred on each corner: two 1 px strokes, 13 px long. */
+  .tick {
+    position: absolute;
+    z-index: 1;
+    width: 13px;
+    height: 13px;
+    translate: -50% -50%;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--text), var(--text)) center / 100% 1px no-repeat,
+      linear-gradient(var(--text), var(--text)) center / 1px 100% no-repeat;
+    opacity: 0.7;
+  }
+  .tick.tl { left: 0; top: 0; }
+  .tick.tr { left: 100%; top: 0; }
+  .tick.bl { left: 0; top: 100%; }
+  .tick.br { left: 100%; top: 100%; }
+  .band .ascii,
+  .band :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* Dimmed glyphs (like the old dither at 0.55): a quiet texture, not a bright patch. */
+  .band .ascii {
+    opacity: 0;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  .band.is-ascii .ascii {
+    opacity: 0.62;
+  }
+  .band :global(img) {
+    object-fit: cover; /* never stretched */
+    scale: var(--zoom);
+    transform-origin: 50% 72%;
+    filter: grayscale(1) contrast(1.05);
+    opacity: 0;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  @media (hover: hover) {
+    /* Without JS the whole photo shows on hover. With the ASCII field it shows only through a
+       soft spotlight around the pointer (--sx / --sy / --sr, set by the script). */
+    .band:not(.is-ascii):hover :global(img) {
+      opacity: 1;
+    }
+    /* The window: one fixed circle (feather = the outer 18 % of the radius) moved and sized by
+       the script. The photo sits in the glyphs' value range (0.85, a touch less contrast), so it
+       reads as a window into the photo, not a glare. */
+    .band.is-spot :global(img) {
+      opacity: 0.85;
+      transition: none;
+      filter: grayscale(1) contrast(0.92) brightness(0.9);
+      -webkit-mask-image: radial-gradient(circle closest-side, #000 82%, transparent 100%);
+      -webkit-mask-repeat: no-repeat;
+      -webkit-mask-size: var(--ps, 0px) var(--ps, 0px);
+      -webkit-mask-position: var(--px, 0px) var(--py, 0px);
+      mask-image: radial-gradient(circle closest-side, #000 82%, transparent 100%);
+      mask-repeat: no-repeat;
+      mask-size: var(--ps, 0px) var(--ps, 0px);
+      mask-position: var(--px, 0px) var(--py, 0px);
+    }
+    /* The ASCII over the window: the same circle subtracted at 35 %, so inside it the glyphs stay
+       at 65 % of their strength over the photo (sh0d: "cho ascii trong vòng tròn 65%"),
+       crossfading to full outside with the same feather. */
+    .band.is-spot .ascii {
+      z-index: 1;
+      -webkit-mask-image: linear-gradient(#000, #000), radial-gradient(circle closest-side, rgb(0 0 0 / 0.35) 82%, transparent 100%);
+      -webkit-mask-repeat: no-repeat;
+      -webkit-mask-size: 100% 100%, var(--cs, 0px) var(--cs, 0px);
+      -webkit-mask-position: 0 0, var(--cx, 0px) var(--cy, 0px);
+      -webkit-mask-composite: xor;
+      mask-image: linear-gradient(#000, #000), radial-gradient(circle closest-side, rgb(0 0 0 / 0.35) 82%, transparent 100%);
+      mask-repeat: no-repeat;
+      mask-size: 100% 100%, var(--cs, 0px) var(--cs, 0px);
+      mask-position: 0 0, var(--cx, 0px) var(--cy, 0px);
+      mask-composite: exclude;
+    }
+  }
+  .band.is-touch-photo :global(img) {
+    opacity: 0.92;
+  }
+  .band.is-touch-photo .ascii {
+    opacity: 0.28;
+  }
+  @media (hover: none) and (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .band :global(img) {
+        animation: photo-in linear both;
+        animation-timeline: view();
+        animation-range: contain 30% contain 70%;
+      }
+    }
+  }
+  @keyframes photo-in {
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* The info, as a system log (same language as Showcase): a log bar, a "> " prompt,
+     then lettered entries scattered across 12 columns. */
+  .info {
+    --cols: 12;
+    padding-top: var(--s-8);
+    font-weight: 500;
+  }
+  .log,
+  .lead,
+  .index {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    gap: var(--s-3);
+  }
+  .log {
+    margin-bottom: var(--s-8);
+  }
+  .log p {
+    margin: 0;
+  }
+  .log-line {
+    grid-column: 2 / span 4;
+    display: flex;
+    justify-content: space-between;
+  }
+  .log-mid {
+    grid-column: 7 / span 2;
+    margin-top: 2.8em !important;
+  }
+  .log-right {
+    grid-column: 9 / -1;
+    text-align: right;
+    color: var(--muted);
+  }
+
+  .lead {
+    margin-bottom: var(--s-8);
+  }
+  .lead-id {
+    grid-column: 3 / span 4;
+    display: flex;
+    gap: var(--s-5);
+    margin: 0;
+    font: inherit;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .p-prompt {
+    grid-column: 7 / -1;
+    display: grid;
+    grid-template-columns: 1.6em 1fr;
+    margin: 0;
+    max-width: 56ch;
+    text-transform: none;
+    letter-spacing: 0;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+
+  /* (A) LABEL / value, scattered. */
+  .index {
+    gap: var(--s-4) var(--s-3);
+    line-height: 1.4;
+  }
+  .item {
+    grid-column: var(--c) / span 3;
+    margin: calc(var(--d, 0) * 1.4em) 0 0;
+  }
+  .item.wide {
+    grid-column: var(--c) / span 4;
+  }
+  .item {
+    position: relative;
+    padding-left: 3.2em;
+  }
+  .item.right {
+    justify-self: end;
+    text-align: right;
+    padding-left: 0;
+    padding-right: 3.2em;
+  }
+  .idx {
+    position: absolute;
+    left: 0;
+    color: var(--muted);
+  }
+  .item.right .idx {
+    left: auto;
+    right: 0;
+  }
+  .item dt {
+    color: var(--muted);
+  }
+  .item dd {
+    margin: 0;
+  }
+  .cursor {
+    color: var(--accent);
+  }
+  .tools {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .links {
+    display: grid;
+    justify-items: start;
+  }
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    min-height: 24px; /* WCAG 2.5.8 target size */
+    text-decoration: none;
+    color: var(--text);
+  }
+  /* The blinking cursor marks the link under the pointer / focus (as on Showcase entries). */
+  .cursor {
+    visibility: hidden;
+    margin-left: -0.2em;
+  }
+  .links a:focus-visible .cursor {
+    visibility: visible;
+  }
+  @media (hover: hover) {
+    .links a:hover .cursor {
+      visibility: visible;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cursor {
+      animation: blink 1.1s steps(1) infinite;
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .p-head {
+      grid-template-columns: 1fr;
+      gap: var(--s-2);
+      --p-size: clamp(2.25rem, 13.5vw, 3.5rem);
+    }
+    .band {
+      aspect-ratio: 4 / 5;
+    }
+  }
+
+  /* Phones: one column, the scatter becomes an indent only (as on Showcase). */
+  @media (max-width: 720px) {
+    .info {
+      --cols: 6;
+      padding-top: var(--s-6);
+    }
+    .log-line {
+      grid-column: 1 / span 4;
+    }
+    .log-mid {
+      display: none;
+    }
+    .log-right {
+      grid-column: 5 / -1;
+    }
+    .lead-id,
+    .p-prompt {
+      grid-column: 1 / -1;
+    }
+    .lead {
+      row-gap: var(--s-5);
+    }
+    .index {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-5);
+    }
+    .item,
+    .item.right {
+      justify-self: stretch;
+      text-align: left;
+      margin-left: calc((var(--c) - 1) * 4%);
+      margin-top: calc(var(--d, 0) * 0.4em);
+    }
+    .item.right {
+      padding-left: 3.2em;
+      padding-right: 0;
+    }
+    .item.right .idx {
+      left: 0;
+      right: auto;
+    }
+  }
+
+  /* Desktop: photo on the left (portrait, holds while the info scrolls), info on the right. */
+  @media (min-width: 1024px) {
+    .body {
+      display: grid;
+      grid-template-columns: 5fr 7fr;
+      gap: var(--s-7);
+      align-items: start;
+    }
+    .band {
+      /* The tall frame shows the whole figure: zoom both layers in on the hands and face. */
+      --zoom: 1.35;
+      position: sticky;
+      top: calc(var(--edge) + 4.25rem);
+      aspect-ratio: 4 / 5;
+      align-self: start;
+    }
+    .info {
+      --cols: 6;
+      padding-top: 0;
+    }
+    .log-line {
+      grid-column: 1 / span 4;
+    }
+    .log-mid {
+      grid-column: 1 / span 3;
+      margin-top: 0.6em !important;
+    }
+    .log-right {
+      grid-column: 4 / -1;
+      grid-row: 2;
+    }
+    .log,
+    .lead {
+      margin-bottom: var(--s-7);
+    }
+    .lead-id {
+      grid-column: 1 / span 2;
+    }
+    .p-prompt {
+      grid-column: 3 / -1;
+    }
+    .item {
+      grid-column: var(--c2) / span 3;
+    }
+    .item.wide {
+      grid-column: var(--c2) / span 4;
+    }
+  }
+</style>

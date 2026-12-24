@@ -1,0 +1,377 @@
+---
+/**
+ * Showcase: a large title, every project as a numbered entry 01, 02…, then the covers, all the
+ * same size. List and covers share one hairline grid.
+ * Hovering an index entry lights its tile and plays the clip there; tiles play on hover too.
+ */
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import { getWorks } from '../lib/works';
+import { localePath, t, type Lang } from '../i18n/t';
+import { hasVietnamese } from '../lib/vietnamese';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const works = await getWorks(lang);
+const num = (i: number) => String(i + 1).padStart(2, '0');
+---
+
+<Base lang={lang} path="/showcase/" title={t(lang, 'meta.showcase')} description={t(lang, 'meta.showcaseDescription')} vietnamese={{ sans: hasVietnamese(...works.map((w) => w.title)), mono: hasVietnamese(...works.map((w) => w.title)) }}>
+  <div class="showcase container">
+    <header class="intro">
+      <h1>{t(lang, 'showcase.title')}<sup class="mono" aria-hidden="true">{works.length}</sup></h1>
+      <p>{t(lang, 'showcase.statement')}</p>
+    </header>
+
+    <ol class="index mono" role="list">
+      {
+        works.map((w, i) => (
+          <li>
+            <a href={localePath(lang, `/works/${w.slug}/`)} data-sc-entry={i}>
+              <span class="idx">{num(i)}</span>
+              <span class="entry">
+                <span class="entry-title" data-scramble>{w.title}</span>
+                <span class="entry-meta">
+                  {w.data.category.join(' / ')} · {w.data.year}
+                </span>
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+
+    <div class="tiles">
+      {
+        works.map((w, i) => (
+          <a class="tile" href={localePath(lang, `/works/${w.slug}/`)} tabindex="-1" aria-hidden="true" data-sc-tile={i}>
+            <div class="tile-media">
+              <span class="tick tl" aria-hidden="true"></span>
+              <span class="tick tr" aria-hidden="true"></span>
+              <span class="tick bl" aria-hidden="true"></span>
+              <span class="tick br" aria-hidden="true"></span>
+              <Image
+                src={w.data.cover}
+                alt=""
+                widths={[480, 720, 960, 1280]}
+                sizes="(min-width: 1440px) 655px, (min-width: 720px) 45vw, 88vw"
+                loading={i < 2 ? 'eager' : 'lazy'}
+                decoding="async"
+              />
+              {w.clip && <video muted loop playsinline preload="none" data-mp4={w.clip.mp4} data-webm={w.clip.webm ?? ''} />}
+            </div>
+            <span class="tile-title">{w.title}</span>
+            <span class="tile-meta mono">
+              <span>{w.data.role.slice(0, 3).join(' / ')}</span>
+              <span class="tile-year">{w.data.year}</span>
+            </span>
+          </a>
+        ))
+      }
+    </div>
+  </div>
+</Base>
+
+<script>
+  // Tiles play their clip on hover; an index entry lights and plays its tile.
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tiles = new Map<string, HTMLAnchorElement>();
+  const entries = new Map<string, HTMLAnchorElement>();
+  document.querySelectorAll<HTMLAnchorElement>('[data-sc-tile]').forEach((a) => tiles.set(a.dataset.scTile!, a));
+  document.querySelectorAll<HTMLAnchorElement>('[data-sc-entry]').forEach((a) => entries.set(a.dataset.scEntry!, a));
+
+  const play = (id: string, tile: HTMLAnchorElement) => {
+    tile.classList.add('is-on');
+    entries.get(id)?.classList.add('is-linked');
+    if (still) return;
+    const video = tile.querySelector('video');
+    if (!video) return;
+    if (!video.src) {
+      const webm = video.dataset.webm;
+      video.src = webm && video.canPlayType('video/webm; codecs="vp9"') ? webm : video.dataset.mp4!;
+    }
+    video.play().then(() => tile.classList.add('is-playing')).catch(() => {});
+  };
+  const stop = (id: string, tile: HTMLAnchorElement) => {
+    tile.classList.remove('is-on', 'is-playing');
+    entries.get(id)?.classList.remove('is-linked');
+    tile.querySelector('video')?.pause();
+  };
+
+  if (fine) {
+    tiles.forEach((tile, id) => {
+      tile.addEventListener('pointerenter', () => play(id, tile));
+      tile.addEventListener('pointerleave', () => stop(id, tile));
+    });
+  }
+  entries.forEach((a, id) => {
+    const tile = tiles.get(id);
+    if (!tile) return;
+    const on = () => play(id, tile);
+    const off = () => stop(id, tile);
+    if (fine) {
+      a.addEventListener('pointerenter', on);
+      a.addEventListener('pointerleave', off);
+    }
+    a.addEventListener('focus', on);
+    a.addEventListener('blur', off);
+  });
+
+</script>
+
+<style>
+  .showcase {
+    padding-top: calc(var(--s-9) + var(--s-6));
+    padding-bottom: var(--s-10);
+  }
+  .mono {
+    font-weight: 500;
+  }
+
+  .intro {
+    display: grid;
+    gap: var(--s-5);
+    margin-bottom: var(--s-8);
+  }
+  .intro h1 {
+    margin: 0 0 0 -0.05em;
+    font-size: clamp(3.75rem, 15vw, 13.5rem);
+    font-weight: 500;
+    letter-spacing: -0.055em;
+    line-height: 1;
+  }
+  .intro sup {
+    margin-left: 0.9em;
+    vertical-align: top;
+    position: relative;
+    top: 1.2em;
+    font-size: var(--step-1);
+    letter-spacing: 0;
+    color: var(--accent);
+  }
+  .intro p {
+    margin: 0;
+    max-width: 40ch;
+    font-size: var(--step-1);
+    line-height: 1.4;
+  }
+
+  /* One hairline grid: the container draws top + left, each cell right + bottom. */
+  .index,
+  .tiles {
+    display: grid;
+    grid-auto-rows: 1fr; /* every cell the same height, even when a line wraps */
+    border: solid var(--line);
+    border-width: 1px 0 0 1px;
+  }
+  .index > li,
+  .tile {
+    border: solid var(--line);
+    border-width: 0 1px 1px 0;
+    padding: var(--s-4);
+    transition:
+      background var(--t-fast) var(--ease),
+      opacity var(--t-mid) var(--ease);
+  }
+
+  /* 01 TITLE, category, year. */
+  .index {
+    list-style: none;
+    margin: 0 0 var(--s-8);
+    padding: 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    text-transform: uppercase;
+  }
+  .index a {
+    display: grid;
+    grid-template-columns: 2.6em 1fr;
+    align-items: baseline;
+    text-decoration: none;
+    color: var(--text);
+    line-height: 1.35;
+  }
+  .idx {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .entry {
+    display: grid;
+    gap: 2px;
+  }
+  /* The title carries the entry: a step up from the labels at the mono's top weight;
+     the meta lines below are lighter and muted so the stack reads title-first. */
+  .entry-title {
+    font-size: var(--step-1);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    margin-bottom: 2px;
+    transition:
+      color var(--t-fast) var(--ease),
+      transform var(--t-mid) var(--ease);
+  }
+  .entry-meta {
+    font-weight: 400;
+    color: var(--muted);
+    transition: color var(--t-fast) var(--ease);
+  }
+  /* Hover / focus: cell lifts subtly, number turns red, title nudges right, siblings dim. */
+  .index > li:has(a:focus-visible),
+  .index > li:has(a:global(.is-linked)) {
+    background: var(--raised);
+  }
+  .index a:focus-visible .idx,
+  .index a:global(.is-linked) .idx {
+    color: var(--accent);
+  }
+  .index a:focus-visible .entry-title,
+  .index a:global(.is-linked) .entry-title {
+    transform: translateX(4px);
+  }
+  .index:has(a:focus-visible) > li:not(:has(a:focus-visible)) {
+    opacity: 0.45;
+  }
+  @media (hover: hover) {
+    .index:hover > li:not(:hover) {
+      opacity: 0.45;
+    }
+    .index > li:hover {
+      background: var(--raised);
+    }
+    .index a:hover .idx {
+      color: var(--accent);
+    }
+    .index a:hover .entry-title {
+      transform: translateX(4px);
+    }
+    .index a:hover .entry-meta {
+      color: var(--text);
+    }
+  }
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    text-decoration: none;
+    color: inherit;
+  }
+  .tile-title {
+    margin-top: var(--s-4);
+    font-size: var(--step-2);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.15;
+    text-transform: uppercase;
+    transition: transform var(--t-mid) var(--ease);
+  }
+  .tile-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s-4);
+    margin-top: var(--s-2);
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .tile-year {
+    font-variant-numeric: tabular-nums;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .tile-media {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    background: var(--raised);
+  }
+  .tile-media :global(img),
+  .tile-media video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .tile-media :global(img) {
+    transition:
+      transform var(--t-slow) var(--ease),
+      filter var(--t-slow) var(--ease);
+  }
+  .tile-media video {
+    opacity: 0;
+    transition: opacity var(--t-mid) var(--ease);
+  }
+  .tile:global(.is-playing) video {
+    opacity: 1;
+  }
+  /* Corner + registration marks fade in cleanly on hover. */
+  .tick {
+    position: absolute;
+    z-index: 2;
+    width: 11px;
+    height: 11px;
+    pointer-events: none;
+    opacity: 0;
+    background:
+      linear-gradient(var(--text), var(--text)) center / 100% 1px no-repeat,
+      linear-gradient(var(--text), var(--text)) center / 1px 100% no-repeat;
+    transition:
+      opacity var(--t-fast) var(--ease),
+      transform var(--t-mid) var(--ease);
+  }
+  .tick.tl { left: 10px; top: 10px; transform: translate(-4px, -4px); }
+  .tick.tr { right: 10px; top: 10px; transform: translate(4px, -4px); }
+  .tick.bl { left: 10px; bottom: 10px; transform: translate(-4px, 4px); }
+  .tick.br { right: 10px; bottom: 10px; transform: translate(4px, 4px); }
+  @media (hover: hover) {
+    .tiles:hover .tile:not(:hover) {
+      opacity: 0.55;
+    }
+    .tile:is(:hover, :global(.is-on)) {
+      background: var(--raised);
+    }
+    .tile:is(:hover, :global(.is-on)) .tile-media :global(img) {
+      transform: scale(1.03);
+      filter: brightness(1.04);
+    }
+    .tile:is(:hover, :global(.is-on)) .tick {
+      opacity: 0.78;
+      transform: translate(0, 0);
+    }
+    .tile:is(:hover, :global(.is-on)) .tile-title {
+      transform: translateX(4px);
+    }
+    .tile:is(:hover, :global(.is-on)) .tile-year {
+      color: var(--accent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .entry-title,
+    .tile-title,
+    .tile-media :global(img),
+    .tick {
+      transform: none !important;
+    }
+  }
+  @media (min-width: 720px) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 1080px) {
+    .index {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 719px) {
+    .index {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

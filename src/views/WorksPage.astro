@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro';
+import WorksIndex from '../components/WorksIndex.astro';
+import { getWorks } from '../lib/works';
+import { hasVietnamese } from '../lib/vietnamese';
+import { t, type Lang } from '../i18n/t';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const works = await getWorks(lang);
+---
+
+<Base lang={lang} path="/works/" title={t(lang, 'meta.works')} description={t(lang, 'meta.worksDescription')} vietnamese={{ sans: hasVietnamese(...works.map((w) => w.title)) }}>
+  <div class="container">
+    <WorksIndex lang={lang} works={works} />
+  </div>
+</Base>

@@ -1,0 +1,120 @@
+---
+import { t, type Lang } from '../i18n/t';
+import { SITE } from '../site';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+
+{
+  SITE.showreel && (
+    <dialog class="reel" aria-label={t(lang, 'reel.title')} data-reel-dialog>
+      <div class="reel-frame" data-reel-frame />
+      <button class="reel-close mono" type="button" data-reel-close>
+        {t(lang, 'reel.close')}
+      </button>
+    </dialog>
+  )
+}
+
+<script>
+  import { youtubeEmbed } from '../lib/youtube';
+
+  function setup() {
+    const dialog = document.querySelector<HTMLDialogElement>('[data-reel-dialog]');
+    const frame = dialog?.querySelector<HTMLElement>('[data-reel-frame]');
+    if (!dialog || !frame) return;
+
+    let opener: HTMLElement | null = null;
+
+    document.addEventListener('click', (event) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-reel]');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      event.preventDefault();
+      opener = link;
+      const iframe = document.createElement('iframe');
+      iframe.src = youtubeEmbed(link.dataset.reel!);
+      iframe.title = link.textContent?.trim() || 'Showreel';
+      iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      iframe.allowFullscreen = true;
+      frame.replaceChildren(iframe);
+      dialog.showModal();
+    });
+
+    const close = () => dialog.close();
+    dialog.querySelector('[data-reel-close]')?.addEventListener('click', close);
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) close();
+    });
+    dialog.addEventListener('close', () => {
+      frame.replaceChildren();
+      opener?.focus();
+    });
+  }
+
+  setup();
+</script>
+
+<style>
+  .reel {
+    width: 100vw;
+    height: 100svh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: var(--edge);
+    border: 0;
+    background: rgb(0 0 0 / 0.94);
+    color: var(--text);
+    place-items: center;
+  }
+  .reel[open] {
+    display: grid;
+  }
+  .reel::backdrop {
+    background: transparent;
+  }
+  .reel-frame {
+    width: min(100%, calc((100svh - 2 * var(--edge) - 48px) * 16 / 9));
+    aspect-ratio: 16 / 9;
+    background: #000;
+  }
+  .reel-frame :global(iframe) {
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .reel-close {
+    position: fixed;
+    top: var(--edge);
+    right: var(--edge);
+    padding: var(--s-2) var(--s-3);
+    color: var(--muted);
+  }
+  @media (hover: hover) {
+    .reel-close:hover {
+      color: var(--text);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .reel[open] {
+      animation: reel-in 240ms var(--ease);
+    }
+    .reel[open] .reel-frame {
+      animation: reel-frame-in 280ms var(--ease);
+    }
+  }
+  @keyframes reel-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes reel-frame-in {
+    from {
+      opacity: 0;
+      transform: scale(0.985);
+    }
+  }
+</style>

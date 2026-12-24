@@ -1,0 +1,38 @@
+PHIẾU THÔNG TIN PROJECT
+Điền sau dấu hai chấm. Không biết thì để trống, đừng xoá dòng.
+Dòng có dấu * là bắt buộc.
+
+=== CƠ BẢN ===
+* Tên project:
+* Năm phát hành:
+* Loại (chọn 1 hoặc nhiều: MV, CG, Compositing, Motion, Artwork):
+* Bạn làm phần gì (ví dụ: 3D environment, compositing, lighting):
+Phần mềm đã dùng:
+
+=== NGHỆ SĨ ===
+Nghệ sĩ / ca sĩ (ghi đúng cách họ muốn được ghi tên):
+Đạo diễn:
+Khách hàng / hãng:
+Link YouTube bản gốc của nghệ sĩ:
+
+=== KỂ VỀ PROJECT ===
+Viết tự nhiên 2-4 câu, tiếng Việt là đủ, Claude sẽ viết bản tiếng Anh.
+Gợi ý: cảnh đó cần gì, bạn dựng gì, làm thế nào, phần nào khó nhất.
+* Mô tả:
+
+
+=== CREDITS ===
+Mỗi dòng một người, theo mẫu  Vai trò: Tên
+Ví dụ  Director: @choann_studio
+
+
+=== ẢNH VÀ CLIP ===
+Clip lấy từ giây thứ mấy (tối đa 10 giây, bỏ trống = từ đầu):
+Ảnh nào làm cover (tên file, bỏ trống = file trong folder cover):
+Chú thích breakdown, từng video hoặc cặp ảnh (ví dụ  01: mở rộng lớp học):
+
+=== HIỂN THỊ ===
+Cho lên đầu trang chủ không (có / không):
+Đứng sau project nào:
+Được đăng công khai chưa (rồi / chưa, nếu chưa thì ngày nào):
+Ghi chú thêm:

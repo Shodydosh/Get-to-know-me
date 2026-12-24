@@ -1,16 +1,44 @@
-<div>
-<img align="left" src = "https://media2.giphy.com/media/QssGEmpkyEOhBCb7e1/giphy.gif?cid=ecf05e47a0n3gi1bfqntqmob8g9aid1oyj2wr3ds3mg700bl&rid=giphy.gif" width = 40px height=40px>
-<h1 align="center"> Portfolio website </h1>
-</div>
-<h3>The website features a modern and minimalist design, with a focus on clean typography, clear navigation, and visually engaging content. The website is fully responsive, ensuring that it looks great and functions well on a variety of devices and browsers.</h3>
-</br>
+# S_Portfolio
 
-<div>
-<img align="left" src = "https://media2.giphy.com/media/QssGEmpkyEOhBCb7e1/giphy.gif?cid=ecf05e47a0n3gi1bfqntqmob8g9aid1oyj2wr3ds3mg700bl&rid=giphy.gif" width = 40px height=40px>
-<h1 align="center"> Deployment </h1>
-</div>
+sh0d's VFX / 3D portfolio. Astro 7, TypeScript, plain CSS, WebGL slider (OGL). English at `/`, Vietnamese at `/vi/`. Deployed on Vercel from `main`.
 
-<div>
-<h1 align="center"> https://get-to-know-me.vercel.app/ </h1>
-</div>
+The old Create React App site is tagged `v1-cra`.
 
+## Run
+
+Node 24 (`.nvmrc`).
+
+```sh
+npm install
+npm run dev      # http://localhost:4321
+npm run build    # static site in dist/
+npm run check    # types + content schema
+```
+
+## Add a work
+
+Easiest: copy `inbox/_MAU/`, drop the files in, fill `thong-tin.txt` and tell Claude `add <name>` (see `inbox/README.md`). By hand:
+
+```sh
+npm run new-work -- freechild --title "FREECHILD" --year 2026 \
+  --clip "F:/path/to/render.mp4" --start 12 \
+  --stills "F:/path/to/stills" --breakdown "F:/path/to/breakdown"
+```
+
+This copies `docs/work-template/` into `src/content/works/<slug>/` as a draft, encodes the clip (≤ 10 s, audio stripped, MP4 + WebM, ≤ 3 MB), resizes the stills (≤ 2560 px, ≤ 500 KB), pairs `<n>_plate` / `<n>_final` breakdown images and picks a cover. Every flag except the slug is optional: without a clip the cover is shown instead, and without any image the cover is a dark placeholder. Source files are only read. Then fill in `index.md` + `index.vi.md` and set `draft: false`.
+
+Each work folder holds:
+
+```
+index.md        EN frontmatter + description
+index.vi.md     VI title / summary / description
+cover.jpg       16:9, ≥ 2560 px wide
+clip.mp4        sh0d's own clip: ≤ 10 s, no audio, 1280 px, ≤ 3 MB
+clip.webm       same clip, VP9
+stills/*.jpg    ≤ 500 KB each
+breakdown/*.jpg before / after pairs
+```
+
+The frontmatter schema lives in `src/content.config.ts`. Site-wide links (email, Instagram, showreel) are in `src/site.ts`.
+
+The plan and the agent team that maintains the site are in `docs/`.

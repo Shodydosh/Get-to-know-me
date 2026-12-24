@@ -1,0 +1,523 @@
+---
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { localePath, t, type Lang } from '../i18n/t';
+import type { Work } from '../lib/works';
+import WorksTimeline from './WorksTimeline.astro';
+import { COVER_SMALL, STILL_SMALL, type SliderArt, type SliderItem, type SliderStill } from '../lib/slider';
+
+interface Props {
+  lang: Lang;
+  works: Work[];
+}
+const { lang, works } = Astro.props;
+
+const art = async (src: ImageMetadata, max: number): Promise<SliderArt> => {
+  const [small, large] = await Promise.all([
+    getImage({ src, width: Math.min(COVER_SMALL, src.width), format: 'webp', quality: 70 }),
+    getImage({ src, width: Math.min(max, src.width), format: 'webp', quality: 78 }),
+  ]);
+  return { small: small.src, large: large.src, w: src.width, h: src.height };
+};
+
+const items: SliderItem[] = await Promise.all(
+  works.map(async (w): Promise<SliderItem> => {
+    const [cover, square] = await Promise.all([
+      art(w.data.cover, 2048),
+      w.data.coverSquare ? art(w.data.coverSquare, 1600) : null,
+    ]);
+    return {
+      href: localePath(lang, `/works/${w.slug}/`),
+      title: w.title,
+      year: w.data.year,
+      cats: w.data.category.join(', '),
+      ...cover,
+      square,
+      focus: w.data.focus,
+      mp4: w.clip?.mp4 ?? null,
+      webm: w.clip?.webm ?? null,
+    };
+  }),
+);
+
+// Gallery: the works' stills only, dealt round-robin (one still of each work in turn) so
+// neighbours in the globe come from different works.
+const perWork = works.map((w, i) => w.stills.map((img) => ({ img, work: i })));
+const dealt: { img: ImageMetadata; work: number }[] = [];
+for (let k = 0; k < Math.max(0, ...perWork.map((s) => s.length)); k++) {
+  perWork.forEach((s) => s[k] && dealt.push(s[k]));
+}
+const stills: SliderStill[] = await Promise.all(
+  dealt.map(async ({ img, work }): Promise<SliderStill> => {
+    const [small, large] = await Promise.all([
+      getImage({ src: img, width: STILL_SMALL, format: 'webp', quality: 70 }),
+      getImage({ src: img, width: 1600, format: 'webp', quality: 78 }),
+    ]);
+    return { work, small: small.src, large: large.src, w: img.width, h: img.height };
+  }),
+);
+
+// Strip images reuse the slider's files (so a cover is downloaded once) plus a phone size.
+const minis = await Promise.all(
+  works.map((w) => getImage({ src: w.data.cover, width: 640, format: 'webp', quality: 72 })),
+);
+const srcset = (it: SliderItem, i: number) =>
+  it.w > COVER_SMALL
+    ? `${minis[i]!.src} 640w, ${it.small} ${COVER_SMALL}w, ${it.large} ${Math.min(2048, it.w)}w`
+    : `${minis[i]!.src} 640w, ${it.small} ${it.w}w`;
+
+const total = items.length;
+const pad = (n: number) => String(n).padStart(2, '0');
+---
+
+<section class="slider" aria-label={t(lang, 'slider.label')} data-slider data-view="focus">
+  {
+    total === 0 ? (
+      <p class="slider-empty mono muted">{t(lang, 'slider.empty')}</p>
+    ) : (
+      <>
+        {/* Fallback + accessible list: a CSS scroll-snap row of real links. With WebGL on it stays as the keyboard / screen-reader list. */}
+        <ol class="strip" role="list" data-strip>
+          {items.map((it, i) => (
+            <li class="strip-item" data-i={i}>
+              <a href={it.href} class="strip-link">
+                <span class="strip-media">
+                  <img
+                    src={it.small}
+                    srcset={srcset(it, i)}
+                    sizes="min(72vw, 1120px)"
+                    alt=""
+                    width={it.w}
+                    height={it.h}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    fetchpriority={i === 0 ? 'high' : undefined}
+                    decoding="async"
+                  />
+                </span>
+                <span class="strip-cap">
+                  <span class="strip-title">{it.title}</span>
+                  <span class="mono muted">
+                    {it.year} · {it.cats}
+                  </span>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+        {/* When WebGL is about to take over, only the first cover loads here: the others would
+            share its bandwidth and then load again at the slider's sizes. Undone if WebGL fails. */}
+        <script is:inline>
+          (function (s) {
+            if (!window.WebGLRenderingContext || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            s.classList.add('gl-soon');
+            setTimeout(function () {
+              if (!s.classList.contains('is-gl')) s.classList.remove('gl-soon');
+            }, 10000);
+          })(document.currentScript.closest('[data-slider]'));
+        </script>
+
+        <div class="stage" aria-hidden="true" data-stage>
+          <div class="grain" />
+        </div>
+
+        <p class="sr-only" aria-live="polite" aria-atomic="true" data-slider-live></p>
+
+        {/* Every work as a thin line, the open one red. The link list above stays the keyboard
+            and screen-reader path. */}
+        <div class="track" aria-hidden="true">
+          <WorksTimeline lang={lang} works={works} current={0} />
+        </div>
+
+        <div class="caption" aria-hidden="true" data-caption>
+          <span class="caption-title" data-caption-title>
+            {items[0]!.title}
+          </span>
+          <span class="caption-meta">
+            <span class="mono muted" data-caption-meta>
+              {items[0]!.year} · {items[0]!.cats}
+            </span>
+          </span>
+          {/* Gallery label (slider.ts fills and shows it): the centred still's work, STILLS, n / M. */}
+          <span class="caption-stills mono" data-caption-stills>
+            <span class="muted" data-stills-title />
+            <span>
+              {t(lang, 'slider.stills')} <span data-stills-count>01</span>
+              <span class="muted"> / {pad(stills.length)}</span>
+            </span>
+          </span>
+        </div>
+
+        <div class="controls mono">
+          <span class="hint muted" aria-hidden="true">{t(lang, 'slider.hint')}</span>
+          <span class="counter" aria-hidden="true">
+            <span data-counter>{pad(1)}</span>
+            <span class="muted"> / {pad(total)}</span>
+          </span>
+          <div class="views" role="group" aria-label={t(lang, 'slider.view')} data-views hidden>
+            <button type="button" data-set-view="focus" aria-pressed="true">
+              {t(lang, 'slider.focus')}
+            </button>
+            <button type="button" data-set-view="gallery" aria-pressed="false">
+              {t(lang, 'slider.gallery')}
+            </button>
+            <span class="views-bar" aria-hidden="true" data-views-bar></span>
+          </div>
+        </div>
+
+        <script type="application/json" data-slider-items set:html={JSON.stringify(items)} />
+        <script type="application/json" data-slider-stills set:html={JSON.stringify(stills)} />
+      </>
+    )
+  }
+</section>
+
+<script>
+  import type { SliderItem, SliderStill } from '../lib/slider';
+
+  const root = document.querySelector<HTMLElement>('[data-slider]');
+  const json = root?.querySelector('[data-slider-items]')?.textContent;
+  const stillsJson = root?.querySelector('[data-slider-stills]')?.textContent;
+
+  function webglOk() {
+    try {
+      const c = document.createElement('canvas');
+      return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
+    } catch {
+      return false;
+    }
+  }
+
+  if (root && json) {
+    const items = JSON.parse(json) as SliderItem[];
+    const stills = JSON.parse(stillsJson || '[]') as SliderStill[];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduce && webglOk()) {
+      // Start WebGL after the page has painted, so it never competes with first paint.
+      const start = () =>
+        import('../scripts/slider')
+          .then(({ mountSlider }) => mountSlider(root, items, stills))
+          .catch((err) => {
+            console.error('[slider] falling back to the CSS strip', err);
+            root.classList.remove('is-gl', 'gl-soon');
+          });
+      const idle = () =>
+        'requestIdleCallback' in window ? requestIdleCallback(start, { timeout: 800 }) : setTimeout(start, 200);
+      if (document.readyState === 'complete') idle();
+      else addEventListener('load', idle, { once: true });
+    } else root.classList.remove('gl-soon');
+  }
+</script>
+
+<style>
+  .slider {
+    position: relative;
+    height: 100svh;
+    overflow: hidden;
+  }
+  .slider-empty {
+    position: absolute;
+    left: var(--edge);
+    top: 50%;
+  }
+
+  /* ---------- fallback strip (no WebGL / reduced motion) ---------- */
+  .strip {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--s-5);
+    margin: 0;
+    padding: 0 calc(50vw - min(36vw, 560px));
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .strip::-webkit-scrollbar {
+    display: none;
+  }
+  .strip-item {
+    flex: 0 0 min(72vw, 1120px);
+    scroll-snap-align: center;
+  }
+  .strip-link {
+    display: grid;
+    gap: var(--s-3);
+    text-decoration: none;
+  }
+  .strip-media {
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: var(--raised);
+  }
+  .strip-link img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .slider:global(.gl-soon) .strip-item:not(:first-child) img,
+  .slider:global(.is-gl) .strip-item:not(:first-child) img {
+    display: none;
+  }
+  .strip-cap {
+    display: grid;
+    gap: 2px;
+  }
+  .strip-title {
+    font-size: var(--step-2);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+  }
+
+  /* ---------- WebGL mode: the strip becomes the a11y list ---------- */
+  .stage {
+    position: absolute;
+    inset: 0;
+    display: none;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+  /* The gallery scrolls up / down itself, so it owns vertical swipes too. */
+  .slider[data-view='gallery'] .stage {
+    touch-action: none;
+  }
+  .stage:active {
+    cursor: grabbing;
+  }
+  .stage :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* Vertical name tags on closed slices (built in slider.ts). */
+  .stage :global(.slice-tags) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .stage :global(.slice-tag) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 12px;
+    max-height: var(--tag-max, 60vh);
+    overflow: hidden;
+    writing-mode: vertical-rl;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 9px;
+    line-height: 12px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    opacity: 0;
+    will-change: transform, opacity;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .stage :global(.slice-tag.is-hover) {
+    color: var(--text);
+  }
+  .slider:global(.is-gl) .stage {
+    display: block;
+  }
+  .slider:global(.is-gl) .strip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* A focused link in the hidden list surfaces as the caption's focus ring. */
+  .slider:global(.is-gl):has(.strip-link:focus-visible) .caption {
+    outline: 2px solid var(--accent);
+    outline-offset: 6px;
+  }
+
+  .caption,
+  .controls {
+    position: absolute;
+    display: none;
+  }
+  .slider:global(.is-gl) .caption,
+  .slider:global(.is-gl) .controls {
+    display: grid;
+  }
+  .caption {
+    left: var(--edge);
+    bottom: calc(var(--edge) + 76px);
+    row-gap: 2px;
+    max-width: min(58vw, 860px);
+    cursor: pointer;
+  }
+  .caption-title,
+  .caption-meta {
+    will-change: opacity, transform;
+    transition: color var(--t-fast) var(--ease);
+  }
+  .slider[data-view='gallery'] .caption-title,
+  .slider[data-view='gallery'] .caption-meta {
+    pointer-events: none;
+  }
+  .slider[data-view='gallery'] .caption-stills {
+    pointer-events: auto;
+  }
+  @media (hover: hover) {
+    .slider[data-view='gallery'] .caption-stills:hover .muted {
+      color: var(--text);
+    }
+  }
+  /* Gallery label: sits where the meta line is; slider.ts crossfades it with the title. */
+  .caption-stills {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    display: flex;
+    gap: var(--s-3);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity, transform;
+  }
+  .caption-title {
+    font-size: var(--step-3);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .caption-meta {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .controls {
+    right: var(--edge);
+    bottom: calc(var(--edge) + 3px);
+    grid-auto-flow: column;
+    align-items: baseline;
+    gap: var(--s-5);
+  }
+  .counter {
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35em;
+    overflow: hidden;
+  }
+  .counter [data-counter] {
+    display: inline-block;
+  }
+  /* Shown until the first drag, scroll or arrow key in this session. */
+  .hint {
+    transition:
+      opacity var(--t-slow) var(--ease),
+      transform var(--t-slow) var(--ease);
+  }
+  .slider:global(.is-touched) .hint {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .slider:not(:global(.is-touched)) .hint {
+      animation: hint-pulse 2.4s var(--ease) 1.2s infinite;
+    }
+  }
+  @keyframes hint-pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  .views {
+    position: relative;
+    display: flex;
+    gap: var(--s-4);
+  }
+  .views[hidden] {
+    display: none;
+  }
+  .views-bar {
+    position: absolute;
+    left: 0;
+    bottom: -3px;
+    width: 100px;
+    height: 2px;
+    background: var(--accent);
+    transform-origin: left center;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--t-mid) var(--ease);
+  }
+  .views button {
+    color: var(--muted);
+    padding-block: var(--s-2);
+    margin-block: calc(var(--s-2) * -1);
+    text-transform: inherit;
+    letter-spacing: inherit;
+    font-size: inherit;
+    font-family: inherit;
+    transition:
+      color var(--t-fast) var(--ease),
+      transform 120ms var(--ease);
+  }
+  .views button[aria-pressed='true'] {
+    color: var(--text);
+  }
+  @media (hover: hover) {
+    .views button:hover {
+      color: var(--text);
+    }
+  }
+
+  .track {
+    position: absolute;
+    display: none;
+    left: var(--edge);
+    right: var(--edge);
+    bottom: calc(var(--edge) + 34px);
+    transition: opacity var(--t-mid) var(--ease);
+  }
+  .slider:global(.is-gl) .track {
+    display: block;
+  }
+  /* The timeline belongs to Focus; Gallery keeps only its own label. */
+  .slider[data-view='gallery'] .track {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (max-width: 639px) {
+    .hint,
+    .counter {
+      display: none;
+    }
+    .track {
+      bottom: calc(var(--edge) + 54px);
+    }
+    .caption {
+      bottom: calc(var(--edge) + 92px);
+      max-width: calc(100vw - 2 * var(--edge));
+    }
+    .caption-title {
+      font-size: clamp(1.375rem, 6.2vw, 1.75rem);
+    }
+    .controls {
+      bottom: calc(var(--edge) + 28px);
+    }
+  }
+  /* Smallest phones: the status line wraps, so the timeline sits a line higher. */
+  @media (max-width: 359px) {
+    .track {
+      bottom: calc(var(--edge) + 70px);
+    }
+    .caption {
+      bottom: calc(var(--edge) + 108px);
+    }
+  }
+</style>

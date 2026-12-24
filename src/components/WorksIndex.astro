@@ -1,0 +1,367 @@
+---
+import { Image } from 'astro:assets';
+import Filter from './Filter.astro';
+import { localePath, t, type Lang } from '../i18n/t';
+import { CATEGORIES } from '../content.config';
+import type { Work } from '../lib/works';
+import { workTransitionName } from '../lib/slider';
+import { DITHER_COVER } from '../pages/dither/[slug].png';
+
+interface Props {
+  lang: Lang;
+  works: Work[];
+}
+const { lang, works } = Astro.props;
+const categories = CATEGORIES.map((name) => ({
+  name,
+  count: works.filter((w) => w.data.category.includes(name)).length,
+})).filter((c) => c.count > 0);
+const cats = (w: Work) => w.data.category.map((c) => c.toLowerCase()).join(' ');
+---
+
+<div class="index" data-works-index>
+  <div class="index-head">
+    <h1 class="index-title">{t(lang, 'works.title')}</h1>
+    <Filter lang={lang} categories={categories} total={works.length} />
+  </div>
+
+  <div class="matrix-head mono muted" aria-hidden="true" style={`--n: ${categories.length}`}>
+    <span></span>
+    {categories.map((c) => <span>{c.name}</span>)}
+    <span class="m-year">{t(lang, 'work.year')}</span>
+  </div>
+
+  <ol class="index-list" role="list" style={`--n: ${categories.length}`}>
+    {
+      works.map((w, i) => (
+        <li
+          class="row"
+          data-cat={cats(w)}
+          data-i={i}
+        >
+          <a href={localePath(lang, `/works/${w.slug}/`)}>
+            <span class="row-num mono" aria-hidden="true">
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <span class="row-title" style={`view-transition-name: ${workTransitionName(w.slug)}`}>
+              {w.title}
+            </span>
+            <span class="cells mono" aria-hidden="true">
+              {categories.map((c) => (
+                <span class:list={['m', { on: w.data.category.includes(c.name) }]} data-c={c.name.toLowerCase()} />
+              ))}
+              <span class="m-year">{w.data.year}</span>
+            </span>
+            <span class="row-meta mono muted">
+              {w.data.year} · {w.data.category.join(', ')}
+            </span>
+          </a>
+        </li>
+      ))
+    }
+  </ol>
+
+  <!-- Covers behind the list on hover / focus: the dot-matrix dither eases in first, then
+       the real cover resolves dimly through it. Decorative. -->
+  <div class="backdrop" aria-hidden="true">
+    {
+      works.map((w, i) => (
+        <div class:list={['cover', w.data.coverSquare && 'is-whole']} data-i={i}>
+          <Image
+            class="cover-photo"
+            src={w.data.cover}
+            alt=""
+            widths={[1280, 1920, 2560]}
+            sizes="100vw"
+            loading="lazy"
+            decoding="async"
+          />
+          <img
+            class="cover-dither"
+            src={`/dither/${w.slug}.png`}
+            alt=""
+            width={DITHER_COVER.cols * DITHER_COVER.pitch}
+            height={DITHER_COVER.rows * DITHER_COVER.pitch}
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      ))
+    }
+    <div class="vignette"></div>
+    <div class="grain"></div>
+  </div>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-works-index]');
+  if (root) {
+    const covers = [...root.querySelectorAll<HTMLElement>('.backdrop .cover')];
+    let current: HTMLElement | undefined;
+    const show = (i: string | undefined) => {
+      const next = covers.find((img) => img.dataset.i === i);
+      if (next === current) return;
+      current?.classList.remove('is-on');
+      next?.classList.add('is-on');
+      root.classList.toggle('has-cover', Boolean(next));
+      current = next;
+    };
+    root.querySelectorAll<HTMLElement>('.row').forEach((row) => {
+      row.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'touch') show(row.dataset.i);
+      });
+      row.addEventListener('focusin', () => show(row.dataset.i));
+    });
+    root.querySelector('.index-list')?.addEventListener('pointerleave', () => show(undefined));
+    root.addEventListener('focusout', (e) => {
+      if (!root.contains((e as FocusEvent).relatedTarget as Node)) show(undefined);
+    });
+
+    // Subtle staggered entrance when switching category filters (skipped on first load & reduced motion).
+    // Cancel in-flight filter animations first so rapid clicks never strand rows at opacity 0.
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let activeAnims: Animation[] = [];
+    root.querySelector('[data-filter]')?.addEventListener('change', () => {
+      activeAnims.forEach((a) => a.cancel());
+      activeAnims = [];
+      show(undefined);
+      if (reduce) return;
+      let n = 0;
+      root.querySelectorAll<HTMLElement>('.row').forEach((row) => {
+        if (getComputedStyle(row).display === 'none') return;
+        const delay = Math.min(n++, 6) * 20;
+        const anim = row.animate?.(
+          [
+            { opacity: 0, transform: 'translate3d(0, 6px, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+          ],
+          { duration: 200, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+        );
+        if (anim) activeAnims.push(anim);
+      });
+    });
+  }
+</script>
+
+<style>
+  .index {
+    position: relative;
+    padding-top: calc(var(--s-10) + var(--s-5));
+    min-height: 100svh;
+  }
+  .index-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: var(--s-5);
+    margin-bottom: var(--s-5);
+  }
+  .matrix-head {
+    display: none;
+  }
+  .cells {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .matrix-head,
+    .row a {
+      display: grid;
+      --cols: repeat(var(--n), clamp(84px, 8vw, 112px)) 5ch;
+    }
+    .matrix-head {
+      position: relative;
+      z-index: 1;
+      grid-template-columns: minmax(0, 1fr) var(--cols);
+      padding-bottom: var(--s-3);
+      font-size: 0.6875rem;
+    }
+    .cells {
+      display: grid;
+      grid-template-columns: var(--cols);
+      align-items: center;
+      align-self: center;
+      font-size: 0.6875rem;
+    }
+    .m.on {
+      width: 7px;
+      height: 7px;
+      background: var(--muted);
+    }
+    .m-year {
+      text-align: right;
+      color: var(--muted);
+    }
+    /* The matrix says it already; the sentence stays for screen readers. */
+    .row-meta {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  .index-title {
+    font-size: var(--step-4);
+  }
+
+  .index-list {
+    position: relative;
+    z-index: 1;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  .row {
+    position: relative;
+    border-bottom: 1px solid var(--line);
+  }
+  .row a {
+    display: grid;
+    grid-template-columns: 3ch minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--s-4);
+    padding-block: var(--s-3);
+    text-decoration: none;
+    transition: opacity var(--t-mid) var(--ease);
+  }
+  .row-num {
+    color: var(--muted);
+    transition: color var(--t-fast) var(--ease);
+  }
+  .row-title {
+    text-transform: uppercase;
+    font-size: var(--step-2);
+    font-weight: 500;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+    transition: transform var(--t-mid) var(--ease);
+  }
+  .row-meta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--s-2);
+    text-align: right;
+  }
+
+  /* Dim the other rows while one is hovered or focused. */
+  @media (hover: hover) {
+    .index-list:hover .row a:not(:hover) {
+      opacity: 0.35;
+    }
+    .row a:hover .row-num {
+      color: var(--accent);
+    }
+  }
+  /* Red = on now: the hovered row's marks, or the column the filter picks. */
+  @media (hover: hover) {
+    .row a:hover .m.on {
+      background: var(--accent-fill);
+    }
+  }
+  .row a:focus-visible .m.on,
+  .index:has(input[value='mv']:checked) .m.on[data-c='mv'],
+  .index:has(input[value='cg']:checked) .m.on[data-c='cg'],
+  .index:has(input[value='compositing']:checked) .m.on[data-c='compositing'],
+  .index:has(input[value='motion']:checked) .m.on[data-c='motion'],
+  .index:has(input[value='artwork']:checked) .m.on[data-c='artwork'] {
+    background: var(--accent-fill);
+  }
+  .index-list:has(a:focus-visible) .row a:not(:focus-visible) {
+    opacity: 0.35;
+  }
+  .row a:focus-visible .row-num {
+    color: var(--accent);
+  }
+
+  @media (max-width: 639px) {
+    .row a {
+      grid-template-columns: 3ch 1fr;
+    }
+    .row-meta {
+      grid-column: 2;
+      justify-content: flex-start;
+      text-align: left;
+    }
+  }
+
+  /* CSS-only filter: a row hides unless its data-cat holds the checked value. */
+  .index:has(input[value='mv']:checked) .row:not([data-cat~='mv']),
+  .index:has(input[value='cg']:checked) .row:not([data-cat~='cg']),
+  .index:has(input[value='compositing']:checked) .row:not([data-cat~='compositing']),
+  .index:has(input[value='motion']:checked) .row:not([data-cat~='motion']),
+  .index:has(input[value='artwork']:checked) .row:not([data-cat~='artwork']) {
+    display: none;
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .cover {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  .cover.is-on {
+    opacity: 1;
+  }
+  .cover :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* Art with its title across it is never cropped. */
+  .cover.is-whole :global(img) {
+    object-fit: contain;
+  }
+  /* Photo: hidden at once on leave; on enter it resolves slowly and dim (a backdrop, never a
+     flash: the list text stays the brightest thing on the page). */
+  .cover :global(.cover-photo) {
+    opacity: 0;
+    filter: brightness(0.6) saturate(0.6);
+  }
+  .cover.is-on :global(.cover-photo) {
+    opacity: 0.14;
+    transition: opacity 1200ms var(--ease) 250ms;
+  }
+  .cover-dither {
+    opacity: 0.1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cover.is-on .cover-dither {
+      animation: dither-flash 1200ms var(--ease) both;
+    }
+  }
+  /* A calm swell, never a flash: lets the 8x8 hollow/solid geometric dither register cleanly
+     before the dim colour backdrop settles underneath. */
+  @keyframes dither-flash {
+    0% {
+      opacity: 0;
+    }
+    38% {
+      opacity: 0.14;
+    }
+    100% {
+      opacity: 0.1;
+    }
+  }
+  .backdrop .vignette,
+  .backdrop .grain {
+    opacity: 0;
+    transition: opacity var(--t-slow) var(--ease);
+  }
+  .index.has-cover .backdrop .vignette {
+    opacity: 1;
+  }
+  .index.has-cover .backdrop .grain {
+    opacity: 0.05;
+  }
+</style>

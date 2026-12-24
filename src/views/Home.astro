@@ -1,0 +1,30 @@
+---
+import Base from '../layouts/Base.astro';
+import Loader from '../components/Loader.astro';
+import WorksSlider from '../components/WorksSlider.astro';
+import { getWorks } from '../lib/works';
+import { hasVietnamese } from '../lib/vietnamese';
+import { SITE } from '../site';
+import type { Lang } from '../i18n/t';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const works = await getWorks(lang);
+const vi = hasVietnamese(...works.map((w) => w.title));
+---
+
+<Base lang={lang} path="/" home vietnamese={{ sans: vi, mono: vi }}>
+  <Loader lang={lang} />
+  <h1 class="sr-only">{SITE.name} — {SITE.role[lang]}</h1>
+  <WorksSlider lang={lang} works={works} />
+</Base>
+
+<style>
+  :global(html[data-page='home']),
+  :global(html[data-page='home'] body) {
+    overflow: hidden;
+    height: 100svh;
+  }
+</style>

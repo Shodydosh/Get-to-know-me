@@ -1,0 +1,67 @@
+---
+import { switchLang, t, type Lang } from '../i18n/t';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const label = t(lang, 'lang.switch');
+---
+
+<div class="lang mono" role="group" aria-label={t(lang, 'lang.label')} data-lang-toggle>
+  <a
+    href={switchLang(Astro.url, 'en')}
+    hreflang="en"
+    lang="en"
+    aria-current={lang === 'en' ? 'true' : undefined}
+    aria-label={lang === 'vi' ? `EN — ${label}` : undefined}>EN</a
+  ><span aria-hidden="true">/</span><a
+    href={switchLang(Astro.url, 'vi')}
+    hreflang="vi"
+    lang="vi"
+    aria-current={lang === 'vi' ? 'true' : undefined}
+    aria-label={lang === 'en' ? `VI — ${label}` : undefined}>VI</a
+  >
+</div>
+
+<script>
+  // Static builds render without query strings; carry ?view= / ?cat= across EN <-> VI switches.
+  document.querySelectorAll<HTMLAnchorElement>('[data-lang-toggle] a:not([aria-current])').forEach((a) => {
+    a.addEventListener('click', () => {
+      if (!location.search) return;
+      const url = new URL(a.href, location.origin);
+      url.search = location.search;
+      a.href = url.pathname + url.search;
+    });
+  });
+</script>
+
+<style>
+  .lang {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    color: var(--muted);
+  }
+  a {
+    display: inline-block;
+    min-width: 24px; /* WCAG 2.5.8 */
+    text-align: center;
+    text-decoration: none;
+    padding: var(--s-2) var(--s-1);
+    margin: calc(var(--s-2) * -1) 0;
+  }
+  a[aria-current='true'] {
+    color: var(--text);
+    text-decoration: underline 2px var(--accent);
+    text-underline-offset: 5px;
+  }
+  @media (hover: hover) {
+    a:not([aria-current]):hover {
+      color: var(--text);
+    }
+  }
+  span {
+    color: var(--faint);
+  }
+</style>

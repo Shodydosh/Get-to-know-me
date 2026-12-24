@@ -1,0 +1,341 @@
+@import './tokens.css';
+
+/* Cross-document page transition, no JS: a soft overlapping crossfade. The old page fades
+   and drifts up a little, the new one fades in drifting up from slightly below.
+   The HUD holds still. */
+@view-transition {
+  navigation: auto;
+}
+.hud {
+  view-transition-name: hud;
+}
+::view-transition-group(hud) {
+  animation: none;
+}
+::view-transition-old(hud) {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-new(hud) {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--t-mid);
+  animation-timing-function: var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: vt-out 300ms cubic-bezier(0.33, 0, 0.67, 1) both;
+  }
+  ::view-transition-new(root) {
+    animation: vt-in 500ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+  }
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.992);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.994);
+  }
+}
+/* Work titles morph between Home, /works and the project page (same view-transition-name). */
+::view-transition-group(*) {
+  animation-duration: var(--t-slow);
+  animation-timing-function: var(--ease);
+}
+
+/* Sections rise in as they scroll into view. CSS scroll-driven, no JS; content above the
+   fold is already past the range, so nothing is hidden on load. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 50%;
+    }
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Text link with an underline that draws in from the left (transform only). */
+.link-line {
+  position: relative;
+  text-decoration: none;
+}
+.link-line::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0.25);
+  transform-origin: left;
+  opacity: 0.5;
+  transition:
+    transform var(--t-mid) var(--ease),
+    opacity var(--t-mid) var(--ease);
+}
+.link-line:is(:hover, :focus-visible)::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 100%;
+  line-height: var(--leading-body);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scrollbar-color: var(--line-strong) var(--bg);
+  scroll-padding-top: calc(var(--edge) + 4.5rem);
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  font-size: var(--step-0);
+  overflow-x: clip;
+}
+
+img,
+video,
+canvas,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img,
+video {
+  height: auto;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ul[role='list'],
+ol[role='list'] {
+  list-style: none;
+  padding: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 500;
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.2em;
+}
+
+@media (hover: hover) {
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 120ms var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):not(.still):not(.cell):active {
+    transform: scale(0.97);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--radius);
+}
+
+::selection {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+/* utilities */
+.mono {
+  font-family: var(--mono);
+  font-size: var(--step--1);
+  letter-spacing: var(--tracking-mono);
+  text-transform: uppercase;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Terminal vocabulary (refs: AIBK, ASCII Art Archive). */
+/* Label in a hairline accent box (accent stays on small marks, never a solid block). */
+.tag {
+  display: inline-block;
+  padding: 0 0.4em;
+  border: 1px solid var(--accent);
+  color: var(--text);
+}
+/* ">>" prompt before a label. */
+.prompt::before {
+  content: '>> ';
+  color: var(--accent);
+}
+/* Section index: "[01] Stills" followed by a hairline to the edge. */
+.index-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.index-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.index-label .n {
+  color: var(--accent);
+}
+/* Tap targets >= 24 px (WCAG 2.5.8) for small inline links: logo, footer, back / pager,
+   meta and credit handles. Zero specificity, so components can still restyle them. */
+:where(.hud-id, .hud-foot a, .link-line, .pager-prev, .work-head a, .work-meta a, .credits a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+/* Hollow accent square marking the current thing (ref: dot-matrix posters). */
+.mark {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--accent);
+  flex: none;
+}
+/* Slashed rule //////// as a section break. */
+.slash-rule {
+  height: 10px;
+  color: var(--line-strong);
+  background: repeating-linear-gradient(-60deg, currentColor 0 1px, transparent 1px 7px);
+  border: 0;
+  margin: 0;
+}
+
+.sr-only:not(:focus):not(:active) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: var(--s-2);
+  left: var(--s-2);
+  z-index: 100;
+  padding: var(--s-2) var(--s-3);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--max);
+  margin-inline: auto;
+  padding-inline: var(--edge);
+}
+
+/* Film grain over imagery (static noise tile, no animation). */
+.grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url('/grain.webp');
+  background-size: 128px;
+  mix-blend-mode: overlay;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.55) 100%);
+}
+
+/* Scramble labels lean into a (synthetic) italic on hover / focus, one letter after another:
+   a small skew per letter rather than an italic font file, so it costs no download. */
+.sc-letters {
+  display: inline-block;
+}
+.sc-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+.sc-ch {
+  display: inline-block;
+  white-space: pre;
+  transform-origin: 50% 100%;
+  transition: transform 240ms var(--ease) calc(var(--i, 0) * 30ms);
+}
+:is(a, button):is(:hover, :focus-visible) .sc-ch,
+[data-scramble]:hover .sc-ch {
+  transform: skewX(-4deg);
+}
